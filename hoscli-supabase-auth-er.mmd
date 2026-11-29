@@ -1,0 +1,74 @@
+erDiagram
+    AUTH_USERS ||--|| PROFILES : "業務情報を拡張"
+    PROFILES ||--o{ CLINIC_MEMBERSHIPS : "医院へ所属"
+    CLINICS ||--o{ CLINIC_MEMBERSHIPS : "利用者を持つ"
+    AUTH_USERS ||--o{ APP_SESSIONS : "アプリセッションを発行"
+    PROFILES ||--o| LOGIN_FAILURE_STATES : "連続失敗状態を持つ"
+    PROFILES ||--o{ AUTH_AUDIT_EVENTS : "認証操作を記録"
+    CLINICS ||--o{ AUTH_AUDIT_EVENTS : "医院別に監査"
+    CLINICS ||--o{ REGISTERED_DEVICES : "端末を登録"
+    REGISTERED_DEVICES ||--o{ APP_SESSIONS : "医院ログインで使用"
+
+    AUTH_USERS {
+        uuid id PK "auth.users.id"
+        string email
+        datetime created_at
+    }
+
+    PROFILES {
+        uuid id PK, FK "auth.users.id"
+        string system_role
+        string status
+        boolean must_change_password
+        datetime password_changed_at
+    }
+
+    CLINICS {
+        uuid id PK
+        string name
+        string status
+        datetime created_at
+    }
+
+    CLINIC_MEMBERSHIPS {
+        uuid id PK
+        uuid user_id FK
+        uuid clinic_id FK
+        string role
+        string status
+    }
+
+    REGISTERED_DEVICES {
+        uuid id PK
+        uuid clinic_id FK
+        string label
+        string credential_id UK
+        string status
+        datetime revoked_at
+    }
+
+    APP_SESSIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid device_id FK
+        datetime authenticated_at
+        datetime expires_at
+        datetime revoked_at
+    }
+
+    LOGIN_FAILURE_STATES {
+        uuid user_id PK, FK
+        int failure_count
+        int restriction_level
+        datetime blocked_until
+        datetime last_failed_at
+    }
+
+    AUTH_AUDIT_EVENTS {
+        uuid id PK
+        uuid actor_user_id FK
+        uuid clinic_id FK
+        string event_type
+        string result
+        datetime created_at
+    }

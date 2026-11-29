@@ -16,6 +16,7 @@ test("ログアウト処理を統合検証し、セッションを再利用で�
     account: {
       id: "clinic-1",
       loginId: "clinic-login",
+      role: "clinic",
       clinicId: "clinic-1",
       passwordHash: "hash",
       status: "active",

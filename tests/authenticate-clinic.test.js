@@ -9,6 +9,7 @@ const { authenticateClinic } = require("../src/auth/authenticate-clinic");
 
 const ACTIVE_ACCOUNT = {
   id: "account-1",
+  role: "clinic",
   clinicId: "clinic-1",
   passwordHash: "stored-password-hash",
   status: "active",
@@ -118,6 +119,7 @@ test("有効な医院アカウントでログインすると4時間有効なセ�
   assert.deepEqual(session, {
     id: "session-1",
     accountId: "account-1",
+    role: "clinic",
     clinicId: "clinic-1",
     authenticatedAt: AUTHENTICATED_AT,
     expiresAt: new Date("2026-11-01T05:00:00.000Z"),
@@ -155,6 +157,18 @@ test("停止中の医院アカウントは認証を拒否してセッション�
   });
 
   await assertAuthenticationRejected(fixture);
+});
+
+test("異なるロールのアカウントは医院ログインとして拒否する", async () => {
+  const fixture = createAuthenticationFixture({
+    account: {
+      ...ACTIVE_ACCOUNT,
+      role: "hospital_staff",
+    },
+  });
+
+  await assertAuthenticationRejected(fixture);
+  assert.equal(fixture.passwordVerificationCount, 0);
 });
 
 test("パスワード不一致の認証失敗を秘密情報なしで監査ログに記録する", async () => {

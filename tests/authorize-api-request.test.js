@@ -11,6 +11,34 @@ test("病院事務セッションは病院APIへのアクセスを許可する",
   assert.equal(authorizeApiRequest(session, "hospital"), session);
 });
 
+test("不明なAPI名はロール情報がなくても403で拒否する", () => {
+  assert.throws(
+    () => authorizeApiRequest({ accountId: "session-1", role: "clinic" }, "unknown"),
+    (error) => error.code === "FORBIDDEN" && error.status === 403,
+  );
+});
+
+test("未指定または空のAPI名は403で拒否する", () => {
+  for (const api of [undefined, ""]) {
+    assert.throws(
+      () => authorizeApiRequest({ accountId: "session-1", role: "clinic" }, api),
+      (error) => error.code === "FORBIDDEN" && error.status === 403,
+    );
+  }
+});
+
+test("既知の医院・病院事務・admin APIは対応ロールに許可する", () => {
+  const cases = [
+    { api: "clinic", role: "clinic", accountId: "clinic-1" },
+    { api: "hospital", role: "hospital_staff", accountId: "staff-1" },
+    { api: "admin", role: "admin", accountId: "admin-1" },
+  ];
+
+  for (const session of cases) {
+    assert.equal(authorizeApiRequest(session, session.api), session);
+  }
+});
+
 test("CLセッションは病院・admin APIへのアクセスを拒否する", () => {
   const session = { accountId: "clinic-1", role: "clinic" };
 

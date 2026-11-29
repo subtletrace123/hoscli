@@ -1,8 +1,11 @@
+const { HTTP_STATUS } = require("./http-status");
+
 class AuthenticationError extends Error {
   constructor() {
     super("Authentication failed");
     this.name = "AuthenticationError";
     this.code = "INVALID_CREDENTIALS";
+    this.status = HTTP_STATUS.UNAUTHORIZED;
   }
 }
 
@@ -29,5 +32,4 @@ module.exports = {
   LoginRestrictedError,
   UnauthenticatedError,
 };
-const { HTTP_STATUS } = require("./http-status");
 

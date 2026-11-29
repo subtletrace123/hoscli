@@ -14,6 +14,22 @@ test("画面ごとの許可ロールを定義する", () => {
   });
 });
 
+test("不明な画面名は403で拒否する", () => {
+  assert.throws(
+    () => authorizeScreenAccess({ accountId: "session-1" }, "unknown"),
+    (error) => error.code === "FORBIDDEN" && error.status === 403,
+  );
+});
+
+test("未指定または空の画面名は403で拒否する", () => {
+  for (const screen of [undefined, ""]) {
+    assert.throws(
+      () => authorizeScreenAccess({ accountId: "session-1" }, screen),
+      (error) => error.code === "FORBIDDEN" && error.status === 403,
+    );
+  }
+});
+
 test("CLセッションは自院画面へアクセスできる", () => {
   assert.equal(
     authorizeScreenAccess({ accountId: "clinic-1", role: "clinic" }, "clinic"),

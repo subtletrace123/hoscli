@@ -14,11 +14,11 @@ test("期限切れセッションを拒否する", () => {
 
   assert.throws(
     () => requireActiveSession(session, new Date("2026-11-03T01:00:00.001Z")),
-    (error) => error.code === "INVALID_CREDENTIALS",
+    (error) => error.code === "INVALID_CREDENTIALS" && error.status === 401,
   );
   assert.throws(
     () => requireActiveSession(session, session.expiresAt),
-    (error) => error.code === "INVALID_CREDENTIALS",
+    (error) => error.code === "INVALID_CREDENTIALS" && error.status === 401,
   );
 });
 
