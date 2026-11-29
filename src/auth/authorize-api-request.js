@@ -9,9 +9,11 @@ const { SESSION_ACCESS } = require("./session-access");
 
 function authorizeApiRequest(session, api) {
   requireAuthenticatedSession(session);
+  const isPasswordChangeOnly =
+    session.access === SESSION_ACCESS.PASSWORD_CHANGE_ONLY;
   if (
-    session.access === SESSION_ACCESS.PASSWORD_CHANGE_ONLY &&
-    api !== PASSWORD_CHANGE_API
+    (isPasswordChangeOnly && api !== PASSWORD_CHANGE_API) ||
+    (api === PASSWORD_CHANGE_API && !isPasswordChangeOnly)
   ) {
     throw new AuthorizationError();
   }
