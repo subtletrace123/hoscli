@@ -8,13 +8,14 @@ test("認証済みアカウントから4時間有効な医院セッションを�
 
   const session = createClinicSession({
     id: "session-1",
-    account: { id: "account-1", clinicId: "clinic-1" },
+    account: { id: "account-1", role: "clinic", clinicId: "clinic-1" },
     authenticatedAt,
   });
 
   assert.deepEqual(session, {
     id: "session-1",
     accountId: "account-1",
+    role: "clinic",
     clinicId: "clinic-1",
     authenticatedAt,
     expiresAt: new Date("2026-11-01T05:00:00.000Z"),
@@ -26,6 +27,7 @@ test("初期パスワードのアカウントにはパスワード変更専用�
     id: "session-1",
     account: {
       id: "account-1",
+      role: "clinic",
       clinicId: "clinic-1",
       mustChangePassword: true,
     },

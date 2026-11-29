@@ -1,0 +1,12 @@
+const RESERVATIONS_BY_CLINIC_QUERY =
+  "SELECT * FROM reservations WHERE clinic_id = $1";
+const RESERVATION_BY_ID_AND_CLINIC_QUERY =
+  "SELECT * FROM reservations WHERE id = $1 AND clinic_id = $2";
+const UPDATE_RESERVATION_STATUS_QUERY =
+  "UPDATE reservations SET status = $1 WHERE id = $2 AND clinic_id = $3 RETURNING *";
+
+module.exports = {
+  RESERVATIONS_BY_CLINIC_QUERY,
+  RESERVATION_BY_ID_AND_CLINIC_QUERY,
+  UPDATE_RESERVATION_STATUS_QUERY,
+};

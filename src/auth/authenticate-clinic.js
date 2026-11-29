@@ -12,6 +12,7 @@ const {
   resetStoredLoginFailure,
 } = require("./reset-stored-login-failure");
 const { createSecureSessionId } = require("./create-secure-session-id");
+const { requireAccountRole } = require("./require-account-role");
 
 async function authenticateClinic(credentials, dependencies) {
   const {
@@ -41,6 +42,8 @@ async function authenticateClinic(credentials, dependencies) {
       auditEventRepository,
     });
   }
+
+  requireAccountRole(account, "clinic");
 
   const failureState =
     await loginFailureStateRepository.findByAccountId(account.id);

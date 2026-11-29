@@ -4,6 +4,7 @@ function createClinicSession({ id, account, authenticatedAt }) {
   return {
     id,
     accountId: account.id,
+    role: account.role,
     clinicId: account.clinicId,
     authenticatedAt,
     expiresAt: new Date(authenticatedAt.getTime() + SESSION_DURATION_MS),

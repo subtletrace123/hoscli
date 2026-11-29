@@ -11,6 +11,7 @@ test("インメモリ依存関係で医院ログインを統合検証する", as
     account: {
       id: "clinic-1",
       loginId: "clinic-login",
+      role: "clinic",
       clinicId: "clinic-1",
       passwordHash: "hash",
       status: "active",
