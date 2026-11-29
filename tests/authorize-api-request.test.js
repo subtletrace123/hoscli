@@ -5,6 +5,31 @@ const {
   authorizeApiRequest,
 } = require("../src/auth/authorize-api-request");
 
+test("password-change-only session cannot access the clinic API", () => {
+  const session = {
+    accountId: "clinic-account-1",
+    role: "clinic",
+    clinicId: "clinic-1",
+    access: "password_change_only",
+  };
+
+  assert.throws(
+    () => authorizeApiRequest(session, "clinic"),
+    (error) => error.code === "FORBIDDEN" && error.status === 403,
+  );
+});
+
+test("password-change-only session can access the password-change API", () => {
+  const session = {
+    accountId: "clinic-account-1",
+    role: "clinic",
+    clinicId: "clinic-1",
+    access: "password_change_only",
+  };
+
+  assert.equal(authorizeApiRequest(session, "password_change"), session);
+});
+
 test("病院事務セッションは病院APIへのアクセスを許可する", () => {
   const session = { accountId: "staff-1", role: "hospital_staff" };
 

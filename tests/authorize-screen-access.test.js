@@ -6,11 +6,37 @@ const {
 } = require("../src/auth/authorize-screen-access");
 const { SCREEN_ROLES } = require("../src/auth/screen-access-policy");
 
+test("password-change-only session cannot access the clinic screen", () => {
+  assert.throws(
+    () =>
+      authorizeScreenAccess(
+        {
+          accountId: "clinic-account-1",
+          role: "clinic",
+          access: "password_change_only",
+        },
+        "clinic",
+      ),
+    (error) => error.code === "FORBIDDEN" && error.status === 403,
+  );
+});
+
+test("password-change-only session can access the password-change screen", () => {
+  const session = {
+    accountId: "clinic-account-1",
+    role: "clinic",
+    access: "password_change_only",
+  };
+
+  assert.equal(authorizeScreenAccess(session, "password_change"), true);
+});
+
 test("画面ごとの許可ロールを定義する", () => {
   assert.deepEqual(SCREEN_ROLES, {
     clinic: "clinic",
     hospital: "hospital_staff",
     admin: "admin",
+    password_change: "clinic",
   });
 });
 
