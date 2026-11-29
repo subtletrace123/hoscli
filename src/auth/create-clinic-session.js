@@ -1,3 +1,5 @@
+const { SESSION_ACCESS } = require("./session-access");
+
 const SESSION_DURATION_MS = 4 * 60 * 60 * 1000;
 
 function createClinicSession({ id, account, authenticatedAt }) {
@@ -9,7 +11,7 @@ function createClinicSession({ id, account, authenticatedAt }) {
     authenticatedAt,
     expiresAt: new Date(authenticatedAt.getTime() + SESSION_DURATION_MS),
     ...(account.mustChangePassword
-      ? { access: "password_change_only" }
+      ? { access: SESSION_ACCESS.PASSWORD_CHANGE_ONLY }
       : {}),
   };
 }

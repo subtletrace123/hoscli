@@ -1,9 +1,20 @@
 const { authorizeScreenAccess } = require("./authorize-screen-access");
-const { API_TARGET_SCREENS } = require("./api-access-policy");
+const {
+  API_TARGET_SCREENS,
+  PASSWORD_CHANGE_API,
+} = require("./api-access-policy");
+const { AuthorizationError } = require("./authorization-error");
 const { requireAuthenticatedSession } = require("./require-authenticated-session");
+const { SESSION_ACCESS } = require("./session-access");
 
 function authorizeApiRequest(session, api) {
   requireAuthenticatedSession(session);
+  if (
+    session.access === SESSION_ACCESS.PASSWORD_CHANGE_ONLY &&
+    api !== PASSWORD_CHANGE_API
+  ) {
+    throw new AuthorizationError();
+  }
   authorizeScreenAccess(session, API_TARGET_SCREENS[api]);
   return session;
 }

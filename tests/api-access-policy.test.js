@@ -8,5 +8,6 @@ test("病院・admin APIの認可先画面を定義する", () => {
     clinic: "clinic",
     hospital: "hospital",
     admin: "admin",
+    password_change: "password_change",
   });
 });
