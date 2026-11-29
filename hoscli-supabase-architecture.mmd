@@ -1,0 +1,45 @@
+flowchart TB
+    subgraph CLIENT["第1層：利用者PC"]
+        CLINIC_PC["医院PC<br/>自院予約の作成・変更・確認"]
+        HOSPITAL_PC["病院事務PC<br/>予約確認・院内反映・電話変更"]
+        ADMIN_PC["管理者PC<br/>医院・端末・権限・監査"]
+    end
+
+    subgraph APPLICATION["第2層：アプリケーション・認証"]
+        NODE_API["Node.js APIサーバー<br/>認可・予約・監査・印刷ジョブ"]
+        SUPABASE_AUTH["Supabase Auth<br/>auth.users・JWT・MFA"]
+    end
+
+    subgraph DATA["第3層：Supabaseデータ層"]
+        POSTGRES[("Supabase Postgres<br/>public / private schema")]
+        RLS["Row Level Security<br/>医院別の行制御"]
+    end
+
+    subgraph PRINTING["病院内の印刷設備"]
+        PRINT_AGENT["常時稼働の印刷PC<br/>機械専用資格"]
+        PRINTER["指定プリンター"]
+    end
+
+    CLINIC_PC -->|HTTPS| NODE_API
+    HOSPITAL_PC -->|HTTPS| NODE_API
+    ADMIN_PC -->|HTTPS + MFA| NODE_API
+    NODE_API -->|認証要求| SUPABASE_AUTH
+    SUPABASE_AUTH -->|JWT| NODE_API
+    NODE_API -->|ユーザーJWT / 制限DBロール| POSTGRES
+    POSTGRES --- RLS
+    PRINT_AGENT -->|印刷ジョブ取得・結果報告| NODE_API
+    PRINT_AGENT -->|院内印刷| PRINTER
+
+    classDef clinic fill:#d9f2ff,stroke:#0077b6,color:#003049,stroke-width:2px;
+    classDef hospital fill:#fff1cc,stroke:#c77d00,color:#5f3700,stroke-width:2px;
+    classDef admin fill:#f1ddff,stroke:#7b2cbf,color:#3c096c,stroke-width:2px;
+    classDef app fill:#dcfce7,stroke:#16803c,color:#14532d,stroke-width:2px;
+    classDef data fill:#ffe2cc,stroke:#c2410c,color:#7c2d12,stroke-width:2px;
+    classDef print fill:#ffe0e6,stroke:#c9184a,color:#800f2f,stroke-width:2px;
+
+    class CLINIC_PC clinic;
+    class HOSPITAL_PC hospital;
+    class ADMIN_PC admin;
+    class NODE_API,SUPABASE_AUTH app;
+    class POSTGRES,RLS data;
+    class PRINT_AGENT print;

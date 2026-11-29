@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HosCli Supabase対応ER図・3層構成</title>
+  <style>
+    :root{
+      --ink:#173247;--muted:#5c7180;--paper:#f3f7f9;--white:#fff;
+      --clinic:#d9f2ff;--clinic-line:#0077b6;--hospital:#fff1cc;--hospital-line:#c77d00;
+      --admin:#f1ddff;--admin-line:#7b2cbf;--api:#dcfce7;--api-line:#16803c;
+      --db:#ffe2cc;--db-line:#c2410c;--print:#ffe0e6;--print-line:#c9184a;
+    }
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"Yu Gothic UI",Meiryo,sans-serif;line-height:1.65}
+    main{width:min(1320px,calc(100% - 28px));margin:30px auto 64px}h1,h2,h3{line-height:1.35}h1{margin:0;font-size:clamp(27px,4vw,42px)}h2{margin:50px 0 15px;font-size:clamp(22px,3vw,30px)}p{margin:8px 0}.lead{font-size:17px;color:var(--muted)}
+    .notice,.decision{margin-top:17px;padding:14px 18px;border-left:5px solid #39738f;background:#eaf3f7}.decision{border-color:#16803c;background:#eaf8ef}
+    .tier{margin:15px 0;padding:17px;border:2px dashed #aebfc9;border-radius:15px;background:#ffffff91}.tier-title{margin-bottom:11px;font-weight:700}.devices,.server-row{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.server-row{grid-template-columns:1fr 1fr;max-width:900px;margin:auto}.device{min-height:112px;padding:17px;border:3px solid;border-radius:13px}.device strong{display:block;margin-bottom:5px;font-size:18px}.device span{font-size:14px}.clinic{background:var(--clinic);border-color:var(--clinic-line)}.hospital{background:var(--hospital);border-color:var(--hospital-line)}.admin{background:var(--admin);border-color:var(--admin-line)}.api{background:var(--api);border-color:var(--api-line)}.database{background:var(--db);border-color:var(--db-line)}.print{background:var(--print);border-color:var(--print-line)}.single{max-width:760px;margin:auto}.arrow{text-align:center;font-weight:700;color:#35596f}.arrow:before{content:"▼";display:block;font-size:23px;line-height:1}.print-row{display:grid;grid-template-columns:1fr auto 1fr;gap:13px;align-items:center;margin-top:20px;padding:17px;border:2px dashed var(--print-line);border-radius:15px;background:#fff8fa}.print-row .to{font-weight:700;color:var(--print-line)}
+    .legend{display:flex;flex-wrap:wrap;gap:9px 17px;margin-top:14px;padding:13px;background:#fff;border-radius:9px}.legend span{display:flex;align-items:center;gap:7px}.swatch{width:18px;height:18px;border:2px solid;border-radius:4px}
+    .er-wrap{overflow-x:auto;margin-top:16px;padding:10px;background:#fff;border:1px solid #d8e2e7;border-radius:12px;box-shadow:0 5px 16px #18304212}.er-diagram{display:block;width:100%;min-width:1080px;height:auto;background:#fff}.er-box{fill:#fff;stroke:#315b70;stroke-width:2}.er-head{fill:#315b70}.managed .er-head{fill:#6b43b5}.private .er-head{fill:#9b4b13}.er-title{fill:#fff;font-size:17px;font-weight:700}.er-field{fill:#19384c;font-size:14px}.er-key{fill:#b44400;font-weight:700}.relation-line{fill:none;stroke:#547184;stroke-width:2.5}.relation-label{fill:#34566b;font-size:13px;font-weight:700}.cardinality{fill:#b42318;font-size:16px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}.er-caption{font-size:14px;color:var(--muted)}
+    .meaning{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:15px 0}.meaning div{padding:11px 13px;background:#eaf3f7;border-left:4px solid #477c97;border-radius:6px}.meaning strong{display:block}.rules{background:#fff;border-collapse:collapse;width:100%}.rules th,.rules td{padding:11px 12px;border-bottom:1px solid #dce5ea;text-align:left;vertical-align:top}.rules th{background:#eaf1f5}.flow{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:22px 0}.step{padding:11px 13px;background:#fff;border:2px solid #8aa4b3;border-radius:9px}.next{font-weight:700}.warning{padding:14px 16px;background:#fff8e6;border-left:5px solid #d79b1e}.sources a{color:#075985}footer{margin-top:45px;color:var(--muted);font-size:14px}
+    @media(max-width:820px){.devices,.server-row,.meaning,.print-row{grid-template-columns:1fr}.print-row .to{text-align:center}.flow{flex-direction:column}.next{transform:rotate(90deg)}}
+    @media print{body{background:#fff}main{width:100%;margin:0}.er-wrap{box-shadow:none}h2{break-before:page}.er-diagram{min-width:0}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>HosCli Supabase対応ER図・3層構成</h1>
+    <p class="lead">Entity・Relationship・Cardinalityを明示したデータ設計案</p>
+    <p>改訂日：2026年11月8日</p>
+    <div class="decision"><strong>前提：</strong>認証はSupabase Auth、データはSupabase Postgres、医院分離はRow Level Security（RLS）でも強制します。現在のコードへの実装はまだ行っていません。</div>
+  </header>
+
+  <section>
+    <h2>1. Supabaseを使う3層構成</h2>
+    <div class="tier">
+      <div class="tier-title">第1層：利用者のPC・ブラウザ</div>
+      <div class="devices">
+        <div class="device clinic"><strong>医院PC</strong><span>自院予約だけを作成・変更・確認</span></div>
+        <div class="device hospital"><strong>病院事務PC</strong><span>予約確認・院内反映・電話変更</span></div>
+        <div class="device admin"><strong>管理者PC</strong><span>医院・端末・権限・監査</span></div>
+      </div>
+    </div>
+    <div class="arrow">HTTPS</div>
+    <div class="tier">
+      <div class="tier-title">第2層：アプリケーション・認証</div>
+      <div class="server-row">
+        <div class="device api"><strong>Node.js APIサーバー</strong><span>既存認証ルール・認可・予約・印刷ジョブ・監査</span></div>
+        <div class="device api"><strong>Supabase Auth</strong><span>auth.users、パスワード検証、JWT、MFA</span></div>
+      </div>
+    </div>
+    <div class="arrow">ユーザーJWT＋制限されたDBロール</div>
+    <div class="tier">
+      <div class="tier-title">第3層：Supabase Postgres</div>
+      <div class="device database single"><strong>PostgreSQL＋RLS</strong><span>public/privateスキーマ、外部キー、トランザクション、医院別行制御</span></div>
+    </div>
+    <div class="print-row"><div class="device print"><strong>病院内の印刷PC</strong><span>機械専用資格でAPIから印刷待ち取得</span></div><div class="to">→ 印刷 →</div><div class="device"><strong>指定プリンター</strong><span>変更・訂正連絡票を排紙</span></div></div>
+    <div class="legend"><span><i class="swatch clinic"></i>医院PC</span><span><i class="swatch hospital"></i>病院PC</span><span><i class="swatch admin"></i>admin PC</span><span><i class="swatch api"></i>API/Auth</span><span><i class="swatch database"></i>Supabase DB</span><span><i class="swatch print"></i>印刷PC</span></div>
+    <p class="notice">ブラウザへSupabaseのsecret keyを置きません。管理操作はNode.js APIから実行します。通常の予約操作もAPIで業務ルールを検査し、DB側RLSを二重の防壁にします。</p>
+  </section>
+
+  <section>
+    <h2>2. ER図その1：ログイン関係（Supabase Auth・医院・端末・セッション）</h2>
+    <div class="meaning"><div><strong>1</strong>必ず1件</div><div><strong>0..1</strong>存在しないか1件</div><div><strong>0..N</strong>0件以上の複数件</div><div><strong>線</strong>PKとFKによるRelationship</div></div>
+    <div class="er-wrap">
+      <svg class="er-diagram" viewBox="0 0 1320 680" role="img" aria-labelledby="auth-er-title auth-er-desc">
+        <title id="auth-er-title">Supabase認証領域のER図</title><desc id="auth-er-desc">auth.users、profiles、clinic memberships、clinics、app sessions、login failure states、audit events、registered devicesの関係と多重度</desc>
+
+        <g data-from="auth.users" data-to="profiles" data-cardinality="1:1"><path class="relation-line" d="M285 120 H355"/><text class="cardinality" x="292" y="110">1</text><text class="cardinality" x="334" y="110">1</text><text class="relation-label" x="300" y="143">extends</text></g>
+        <g data-from="profiles" data-to="clinic_memberships" data-cardinality="1:0..N"><path class="relation-line" d="M625 120 H695"/><text class="cardinality" x="632" y="110">1</text><text class="cardinality" x="659" y="110">0..N</text></g>
+        <g data-from="clinics" data-to="clinic_memberships" data-cardinality="1:0..N"><path class="relation-line" d="M1035 120 H965"/><text class="cardinality" x="1008" y="110">1</text><text class="cardinality" x="958" y="110">0..N</text></g>
+        <g data-from="auth.users" data-to="app_sessions" data-cardinality="1:0..N"><path class="relation-line" d="M150 205 V405"/><text class="cardinality" x="158" y="225">1</text><text class="cardinality" x="158" y="399">0..N</text></g>
+        <g data-from="profiles" data-to="login_failure_states" data-cardinality="1:0..1"><path class="relation-line" d="M490 205 V405"/><text class="cardinality" x="498" y="225">1</text><text class="cardinality" x="498" y="399">0..1</text></g>
+        <g data-from="profiles" data-to="auth_audit_events" data-cardinality="1:0..N"><path class="relation-line" d="M570 205 L780 405"/><text class="cardinality" x="577" y="226">1</text><text class="cardinality" x="743" y="392">0..N</text></g>
+        <g data-from="clinics" data-to="registered_devices" data-cardinality="1:0..N"><path class="relation-line" d="M1170 205 V405"/><text class="cardinality" x="1178" y="225">1</text><text class="cardinality" x="1178" y="399">0..N</text></g>
+        <g data-from="registered_devices" data-to="app_sessions" data-cardinality="1:0..N"><path class="relation-line" d="M1040 525 V625 H280 V525"/><text class="cardinality" x="1015" y="550">1</text><text class="cardinality" x="284" y="550">0..N</text><text class="relation-label" x="586" y="648">device_id は医院ログイン時のみ設定</text></g>
+
+        <g class="managed"><rect class="er-box" x="20" y="35" width="265" height="170" rx="8"/><rect class="er-head" x="20" y="35" width="265" height="38" rx="8"/><text class="er-title" x="35" y="61">auth.users［Supabase管理］</text><text class="er-field er-key" x="35" y="98">PK id</text><text class="er-field" x="35" y="123">email / phone</text><text class="er-field" x="35" y="148">encrypted_password</text><text class="er-field" x="35" y="173">created_at</text></g>
+        <g><rect class="er-box" x="355" y="35" width="270" height="170" rx="8"/><rect class="er-head" x="355" y="35" width="270" height="38" rx="8"/><text class="er-title" x="370" y="61">public.profiles</text><text class="er-field er-key" x="370" y="98">PK/FK id → auth.users.id</text><text class="er-field" x="370" y="123">system_role</text><text class="er-field" x="370" y="148">status / must_change_password</text><text class="er-field" x="370" y="173">password_changed_at</text></g>
+        <g><rect class="er-box" x="695" y="35" width="270" height="170" rx="8"/><rect class="er-head" x="695" y="35" width="270" height="38" rx="8"/><text class="er-title" x="710" y="61">public.clinic_memberships</text><text class="er-field er-key" x="710" y="98">PK id</text><text class="er-field er-key" x="710" y="123">FK user_id → profiles.id</text><text class="er-field er-key" x="710" y="148">FK clinic_id → clinics.id</text><text class="er-field" x="710" y="173">role / status</text></g>
+        <g><rect class="er-box" x="1035" y="35" width="265" height="170" rx="8"/><rect class="er-head" x="1035" y="35" width="265" height="38" rx="8"/><text class="er-title" x="1050" y="61">public.clinics</text><text class="er-field er-key" x="1050" y="98">PK id</text><text class="er-field" x="1050" y="123">name</text><text class="er-field" x="1050" y="148">status</text><text class="er-field" x="1050" y="173">created_at</text></g>
+        <g class="private"><rect class="er-box" x="20" y="405" width="265" height="165" rx="8"/><rect class="er-head" x="20" y="405" width="265" height="38" rx="8"/><text class="er-title" x="35" y="431">private.app_sessions</text><text class="er-field er-key" x="35" y="468">PK id</text><text class="er-field er-key" x="35" y="493">FK user_id → auth.users.id</text><text class="er-field er-key" x="35" y="518">FK device_id［NULL可］</text><text class="er-field" x="35" y="543">expires_at / revoked_at</text></g>
+        <g class="private"><rect class="er-box" x="355" y="405" width="270" height="165" rx="8"/><rect class="er-head" x="355" y="405" width="270" height="38" rx="8"/><text class="er-title" x="370" y="431">private.login_failure_states</text><text class="er-field er-key" x="370" y="468">PK/FK user_id → profiles.id</text><text class="er-field" x="370" y="493">failure_count / level</text><text class="er-field" x="370" y="518">blocked_until</text><text class="er-field" x="370" y="543">last_failed_at</text></g>
+        <g class="private"><rect class="er-box" x="695" y="405" width="270" height="165" rx="8"/><rect class="er-head" x="695" y="405" width="270" height="38" rx="8"/><text class="er-title" x="710" y="431">private.auth_audit_events</text><text class="er-field er-key" x="710" y="468">PK id</text><text class="er-field er-key" x="710" y="493">FK actor_user_id［NULL可］</text><text class="er-field er-key" x="710" y="518">FK clinic_id［NULL可］</text><text class="er-field" x="710" y="543">event_type / result / created_at</text></g>
+        <g><rect class="er-box" x="1035" y="405" width="265" height="165" rx="8"/><rect class="er-head" x="1035" y="405" width="265" height="38" rx="8"/><text class="er-title" x="1050" y="431">public.registered_devices</text><text class="er-field er-key" x="1050" y="468">PK id</text><text class="er-field er-key" x="1050" y="493">FK clinic_id → clinics.id</text><text class="er-field" x="1050" y="518">label / credential_id</text><text class="er-field" x="1050" y="543">status / revoked_at</text></g>
+      </svg>
+    </div>
+    <p class="er-caption">紫はSupabaseが管理するauthスキーマ、青はRLS対象のpublicスキーマ、茶はブラウザから直接公開しないprivateスキーマです。</p>
+  </section>
+
+  <section>
+    <h2>3. ER図その2：予約・変更・印刷（院内反映・自動印刷）</h2>
+    <div class="er-wrap">
+      <svg class="er-diagram" viewBox="0 0 1320 680" role="img" aria-labelledby="reservation-er-title reservation-er-desc">
+        <title id="reservation-er-title">予約と印刷領域のER図</title><desc id="reservation-er-desc">clinics、reservations、reservation events、print jobs、notifications、handoff tasks、print attempts、print agentsの関係と多重度</desc>
+
+        <g data-from="clinics" data-to="reservations" data-cardinality="1:0..N"><path class="relation-line" d="M285 120 H355"/><text class="cardinality" x="292" y="110">1</text><text class="cardinality" x="319" y="110">0..N</text></g>
+        <g data-from="reservations" data-to="reservation_events" data-cardinality="1:0..N"><path class="relation-line" d="M625 120 H695"/><text class="cardinality" x="632" y="110">1</text><text class="cardinality" x="659" y="110">0..N</text></g>
+        <g data-from="reservation_events" data-to="print_jobs" data-cardinality="1:0..1"><path class="relation-line" d="M965 120 H1035"/><text class="cardinality" x="972" y="110">1</text><text class="cardinality" x="1000" y="110">0..1</text></g>
+        <g data-from="clinics" data-to="clinic_notifications" data-cardinality="1:0..N"><path class="relation-line" d="M150 205 V405"/><text class="cardinality" x="158" y="225">1</text><text class="cardinality" x="158" y="399">0..N</text></g>
+        <g data-from="reservations" data-to="hospital_handoff_tasks" data-cardinality="1:0..N"><path class="relation-line" d="M490 205 V405"/><text class="cardinality" x="498" y="225">1</text><text class="cardinality" x="498" y="399">0..N</text></g>
+        <g data-from="print_jobs" data-to="print_attempts" data-cardinality="1:0..N"><path class="relation-line" d="M1100 205 L900 405"/><text class="cardinality" x="1080" y="225">1</text><text class="cardinality" x="892" y="399">0..N</text></g>
+        <g data-from="print_agents" data-to="print_attempts" data-cardinality="1:0..N"><path class="relation-line" d="M1035 490 H965"/><text class="cardinality" x="1010" y="480">1</text><text class="cardinality" x="958" y="480">0..N</text></g>
+        <g data-from="reservations" data-to="clinic_notifications" data-cardinality="1:0..N"><path class="relation-line" d="M410 205 L230 405"/><text class="cardinality" x="395" y="225">1</text><text class="cardinality" x="230" y="399">0..N</text></g>
+
+        <g><rect class="er-box" x="20" y="35" width="265" height="170" rx="8"/><rect class="er-head" x="20" y="35" width="265" height="38" rx="8"/><text class="er-title" x="35" y="61">public.clinics</text><text class="er-field er-key" x="35" y="98">PK id</text><text class="er-field" x="35" y="123">name</text><text class="er-field" x="35" y="148">status</text><text class="er-field" x="35" y="173">created_at</text></g>
+        <g><rect class="er-box" x="355" y="35" width="270" height="170" rx="8"/><rect class="er-head" x="355" y="35" width="270" height="38" rx="8"/><text class="er-title" x="370" y="61">public.reservations</text><text class="er-field er-key" x="370" y="98">PK id / FK clinic_id</text><text class="er-field" x="370" y="123">patient_name / birth_date</text><text class="er-field" x="370" y="148">visit_at / statuses</text><text class="er-field" x="370" y="173">current_version</text></g>
+        <g><rect class="er-box" x="695" y="35" width="270" height="170" rx="8"/><rect class="er-head" x="695" y="35" width="270" height="38" rx="8"/><text class="er-title" x="710" y="61">public.reservation_events</text><text class="er-field er-key" x="710" y="98">PK id / FK reservation_id</text><text class="er-field er-key" x="710" y="123">FK actor_user_id → profiles.id</text><text class="er-field" x="710" y="148">version / event_type</text><text class="er-field" x="710" y="173">before_values / after_values</text></g>
+        <g class="private"><rect class="er-box" x="1035" y="35" width="265" height="170" rx="8"/><rect class="er-head" x="1035" y="35" width="265" height="38" rx="8"/><text class="er-title" x="1050" y="61">private.print_jobs</text><text class="er-field er-key" x="1050" y="98">PK id</text><text class="er-field er-key" x="1050" y="123">FK reservation_event_id UNIQUE</text><text class="er-field" x="1050" y="148">target_version / status</text><text class="er-field" x="1050" y="173">next_attempt_at</text></g>
+        <g><rect class="er-box" x="20" y="405" width="265" height="165" rx="8"/><rect class="er-head" x="20" y="405" width="265" height="38" rx="8"/><text class="er-title" x="35" y="431">public.clinic_notifications</text><text class="er-field er-key" x="35" y="468">PK id</text><text class="er-field er-key" x="35" y="493">FK clinic_id / reservation_id</text><text class="er-field" x="35" y="518">notification_type</text><text class="er-field" x="35" y="543">notified_at / acknowledged_at</text></g>
+        <g><rect class="er-box" x="355" y="405" width="270" height="165" rx="8"/><rect class="er-head" x="355" y="405" width="270" height="38" rx="8"/><text class="er-title" x="370" y="431">public.hospital_handoff_tasks</text><text class="er-field er-key" x="370" y="468">PK id / FK reservation_id</text><text class="er-field er-key" x="370" y="493">FK completed_by_user_id</text><text class="er-field" x="370" y="518">target_version / status</text><text class="er-field" x="370" y="543">completed_at</text></g>
+        <g class="private"><rect class="er-box" x="695" y="405" width="270" height="165" rx="8"/><rect class="er-head" x="695" y="405" width="270" height="38" rx="8"/><text class="er-title" x="710" y="431">private.print_attempts</text><text class="er-field er-key" x="710" y="468">PK id / FK print_job_id</text><text class="er-field er-key" x="710" y="493">FK print_agent_id</text><text class="er-field" x="710" y="518">attempt_no / result</text><text class="er-field" x="710" y="543">error_code / attempted_at</text></g>
+        <g class="private"><rect class="er-box" x="1035" y="405" width="265" height="165" rx="8"/><rect class="er-head" x="1035" y="405" width="265" height="38" rx="8"/><text class="er-title" x="1050" y="431">private.print_agents</text><text class="er-field er-key" x="1050" y="468">PK id</text><text class="er-field" x="1050" y="493">label / credential_hash</text><text class="er-field" x="1050" y="518">status / last_seen_at</text><text class="er-field" x="1050" y="543">revoked_at</text></g>
+      </svg>
+    </div>
+    <h3>変更から印刷まで</h3><div class="flow"><div class="step">予約を変更</div><div class="next">→</div><div class="step">reservation_events作成</div><div class="next">→</div><div class="step">print_jobsを0または1件作成</div><div class="next">→</div><div class="step">試行ごとにprint_attempts追加</div></div>
+    <p class="warning">「予約変更」「変更履歴」「印刷ジョブ」は1トランザクションで保存します。印刷ジョブは変更イベント1件につき最大1件、再試行はprint_attemptsへ複数残します。</p>
+  </section>
+
+  <section>
+    <h2>4. Supabaseでの重要な設計判断</h2>
+    <table class="rules"><thead><tr><th>判断</th><th>理由</th></tr></thead><tbody>
+      <tr><td>auth.usersを直接改造しない</td><td>Supabase管理領域なので、public.profilesからauth.users.idの主キーだけを参照します。</td></tr>
+      <tr><td>profilesはauth.usersと1対1</td><td>業務ロール、停止状態、初期パスワード変更要否をアプリ側で持つためです。</td></tr>
+      <tr><td>clinic_membershipsを置く</td><td>初期は1医院1アカウントでも、将来の個人別アカウントへ無理なく拡張できます。</td></tr>
+      <tr><td>publicテーブルは全てRLS有効</td><td>医院ユーザーは、自分のmembershipと一致するclinic_idの行だけを操作可能にします。</td></tr>
+      <tr><td>監査・失敗状態・印刷をprivateへ</td><td>ブラウザの自動生成APIから直接触らせず、APIまたは権限制限した関数だけにします。</td></tr>
+      <tr><td>secret keyはNode.js APIだけ</td><td>secret/service権限はRLSを迂回できるため、ブラウザや印刷PCへ配布しません。</td></tr>
+      <tr><td>独自の5分・10分・30分制限はAPIで実施</td><td>ブラウザからSupabase Authへ直接ログインさせると、既存の段階的制限を回避され得るためです。</td></tr>
+    </tbody></table>
+  </section>
+
+  <section class="sources">
+    <h2>5. 公式資料</h2>
+    <ul>
+      <li><a href="https://supabase.com/docs/guides/auth/managing-user-data">Supabase - User Management</a></li>
+      <li><a href="https://supabase.com/docs/guides/auth/architecture">Supabase - Auth architecture</a></li>
+      <li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security">Supabase - Row Level Security</a></li>
+    </ul>
+  </section>
+  <footer>設計案。実患者情報を扱う前に、RLSポリシー試験・権限試験・病院の情報管理責任者による承認が必要です。</footer>
+</main>
+</body>
+</html>

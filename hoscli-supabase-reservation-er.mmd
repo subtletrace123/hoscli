@@ -1,0 +1,82 @@
+erDiagram
+    CLINICS ||--o{ RESERVATIONS : "自院予約を持つ"
+    RESERVATIONS ||--o{ RESERVATION_EVENTS : "変更履歴を持つ"
+    PROFILES ||--o{ RESERVATION_EVENTS : "操作した利用者"
+    RESERVATIONS ||--o{ HOSPITAL_HANDOFF_TASKS : "院内反映作業"
+    PROFILES ||--o{ HOSPITAL_HANDOFF_TASKS : "病院事務が完了"
+    CLINICS ||--o{ CLINIC_NOTIFICATIONS : "自院通知を受ける"
+    RESERVATIONS ||--o{ CLINIC_NOTIFICATIONS : "予約について通知"
+    RESERVATION_EVENTS ||--o| PRINT_JOBS : "印刷対象なら最大1件"
+    PRINT_JOBS ||--o{ PRINT_ATTEMPTS : "再試行履歴を持つ"
+    PRINT_AGENTS ||--o{ PRINT_ATTEMPTS : "印刷を試行"
+
+    RESERVATIONS {
+        uuid id PK
+        uuid clinic_id FK
+        string patient_name
+        date patient_birth_date
+        string patient_phone
+        string referral_type
+        datetime visit_at
+        string validity_status
+        string visit_status
+        int current_version
+        datetime created_at
+        datetime updated_at
+    }
+
+    RESERVATION_EVENTS {
+        uuid id PK
+        uuid reservation_id FK
+        uuid actor_user_id FK
+        int reservation_version
+        string event_type
+        json before_values
+        json after_values
+        datetime created_at
+    }
+
+    HOSPITAL_HANDOFF_TASKS {
+        uuid id PK
+        uuid reservation_id FK
+        uuid completed_by_user_id FK
+        int target_version
+        string status
+        datetime completed_at
+    }
+
+    CLINIC_NOTIFICATIONS {
+        uuid id PK
+        uuid clinic_id FK
+        uuid reservation_id FK
+        string notification_type
+        datetime notified_at
+        datetime acknowledged_at
+    }
+
+    PRINT_JOBS {
+        uuid id PK
+        uuid reservation_event_id FK, UK
+        int target_version
+        string status
+        datetime next_attempt_at
+    }
+
+    PRINT_ATTEMPTS {
+        uuid id PK
+        uuid print_job_id FK
+        uuid print_agent_id FK
+        int attempt_no
+        string result
+        string error_code
+        datetime attempted_at
+    }
+
+    PRINT_AGENTS {
+        uuid id PK
+        string label
+        string credential_hash
+        string status
+        datetime last_seen_at
+        datetime revoked_at
+    }

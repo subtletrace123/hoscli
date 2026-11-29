@@ -1,0 +1,106 @@
+<div id="hoscli-er-inline">
+  <style>
+    #hoscli-er-inline{display:grid;gap:calc(var(--font-size-base)*1.2);color:var(--foreground)}
+    #hoscli-er-inline .section{display:grid;gap:calc(var(--font-size-base)*.5)}
+    #hoscli-er-inline .tier-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--font-size-base)*.5)}
+    #hoscli-er-inline .tier-node{padding:calc(var(--font-size-base)*.75);background:color-mix(in srgb,var(--viz-series-1) 12%,transparent);border:1px solid var(--border);border-radius:8px}
+    #hoscli-er-inline .tier-node strong{display:block;font-weight:500}
+    #hoscli-er-inline .tier-node span{display:block;color:var(--muted-foreground)}
+    #hoscli-er-inline .tier-arrow{text-align:center;color:var(--muted-foreground);font-weight:500}
+    #hoscli-er-inline .server{background:color-mix(in srgb,var(--green) 14%,transparent)}
+    #hoscli-er-inline .database{background:color-mix(in srgb,var(--orange) 14%,transparent)}
+    #hoscli-er-inline .printing{background:color-mix(in srgb,var(--red) 10%,transparent)}
+    #hoscli-er-inline .diagram{width:100%;height:auto;display:block}
+    #hoscli-er-inline .entity{fill:var(--card);stroke:var(--border);stroke-width:1.5}
+    #hoscli-er-inline .head-public{fill:var(--blue)}
+    #hoscli-er-inline .head-auth{fill:var(--purple)}
+    #hoscli-er-inline .head-private{fill:var(--orange)}
+    #hoscli-er-inline .title{fill:var(--primary-foreground);font-size:14px;font-weight:500}
+    #hoscli-er-inline .field{fill:var(--foreground);font-size:11px}
+    #hoscli-er-inline .relation{fill:none;stroke:var(--muted-foreground);stroke-width:1.6}
+    #hoscli-er-inline .cardinality{fill:var(--red);font-size:12px;font-weight:500;paint-order:stroke;stroke:var(--background);stroke-width:4px}
+    #hoscli-er-inline .legend{display:flex;flex-wrap:wrap;gap:calc(var(--font-size-base)*.75);color:var(--muted-foreground)}
+    #hoscli-er-inline .legend span{display:inline-flex;align-items:center;gap:6px}
+    #hoscli-er-inline .dot{width:12px;height:12px;border-radius:3px;display:inline-block}
+    #hoscli-er-inline .mobile-relations{display:none}
+    @media(max-width:600px){
+      #hoscli-er-inline .tier-grid{grid-template-columns:1fr}
+      #hoscli-er-inline .diagram{display:none}
+      #hoscli-er-inline .mobile-relations{display:grid;gap:calc(var(--font-size-base)*.4)}
+      #hoscli-er-inline .mobile-relations div{padding:calc(var(--font-size-base)*.6);background:var(--muted);color:var(--muted-foreground);border-radius:6px}
+    }
+  </style>
+
+  <section class="section" aria-labelledby="inline-architecture-title">
+    <h2 id="inline-architecture-title">HosCli 3層構成</h2>
+    <div class="tier-grid">
+      <div class="tier-node"><strong>医院PC</strong><span>自院予約だけを操作</span></div>
+      <div class="tier-node"><strong>病院事務PC</strong><span>予約確認・院内反映</span></div>
+      <div class="tier-node"><strong>管理者PC</strong><span>医院・端末・権限管理</span></div>
+    </div>
+    <div class="tier-arrow">▼ HTTPS</div>
+    <div class="tier-grid">
+      <div class="tier-node server"><strong>Node.js API</strong><span>既存の認証・認可・予約ルール</span></div>
+      <div class="tier-node server"><strong>Supabase Auth</strong><span>auth.users・JWT・MFA</span></div>
+      <div class="tier-node printing"><strong>病院内の印刷PC</strong><span>印刷ジョブだけを取得</span></div>
+    </div>
+    <div class="tier-arrow">▼ JWT＋制限DBロール</div>
+    <div class="tier-node database"><strong>Supabase Postgres＋RLS</strong><span>医院別の行制御・外部キー・トランザクション</span></div>
+  </section>
+
+  <section class="section" aria-labelledby="inline-auth-title">
+    <h2 id="inline-auth-title">認証ER</h2>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--purple)"></i>Supabase管理</span>
+      <span><i class="dot" style="background:var(--blue)"></i>public＋RLS</span>
+      <span><i class="dot" style="background:var(--orange)"></i>private</span>
+      <span>1＝必須1件</span><span>0..1＝任意1件</span><span>0..N＝複数</span>
+    </div>
+    <svg class="diagram" viewBox="0 0 900 430" role="img" aria-label="Supabase認証ER図。エンティティ間を線で接続し、多重度を表示">
+      <path class="relation" d="M210 90H240M430 90H460M650 90H680M115 155V280M335 155V280M390 155L520 280M785 155V280"/>
+      <text class="cardinality" x="214" y="82">1</text><text class="cardinality" x="228" y="82">1</text>
+      <text class="cardinality" x="434" y="82">1</text><text class="cardinality" x="438" y="106">0..N</text>
+      <text class="cardinality" x="654" y="82">0..N</text><text class="cardinality" x="666" y="106">1</text>
+      <text class="cardinality" x="122" y="175">1</text><text class="cardinality" x="122" y="274">0..N</text>
+      <text class="cardinality" x="342" y="175">1</text><text class="cardinality" x="342" y="274">0..1</text>
+      <text class="cardinality" x="398" y="175">1</text><text class="cardinality" x="500" y="274">0..N</text>
+      <text class="cardinality" x="792" y="175">1</text><text class="cardinality" x="792" y="274">0..N</text>
+
+      <g><rect class="entity" x="20" y="25" width="190" height="130" rx="7"/><path class="head-auth" d="M27 25h176a7 7 0 017 7v25H20V32a7 7 0 017-7z"/><text class="title" x="32" y="47">auth.users</text><text class="field" x="32" y="78">PK id</text><text class="field" x="32" y="99">email / phone</text><text class="field" x="32" y="120">encrypted_password</text></g>
+      <g><rect class="entity" x="240" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M247 25h176a7 7 0 017 7v25H240V32a7 7 0 017-7z"/><text class="title" x="252" y="47">profiles</text><text class="field" x="252" y="78">PK/FK id</text><text class="field" x="252" y="99">system_role / status</text><text class="field" x="252" y="120">must_change_password</text></g>
+      <g><rect class="entity" x="460" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M467 25h176a7 7 0 017 7v25H460V32a7 7 0 017-7z"/><text class="title" x="472" y="47">clinic_memberships</text><text class="field" x="472" y="78">PK id</text><text class="field" x="472" y="99">FK user_id</text><text class="field" x="472" y="120">FK clinic_id</text></g>
+      <g><rect class="entity" x="680" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M687 25h176a7 7 0 017 7v25H680V32a7 7 0 017-7z"/><text class="title" x="692" y="47">clinics</text><text class="field" x="692" y="78">PK id</text><text class="field" x="692" y="99">name</text><text class="field" x="692" y="120">status</text></g>
+
+      <g><rect class="entity" x="20" y="280" width="190" height="125" rx="7"/><path class="head-private" d="M27 280h176a7 7 0 017 7v25H20V287a7 7 0 017-7z"/><text class="title" x="32" y="302">app_sessions</text><text class="field" x="32" y="333">PK id / FK user_id</text><text class="field" x="32" y="354">expires_at</text><text class="field" x="32" y="375">revoked_at</text></g>
+      <g><rect class="entity" x="240" y="280" width="190" height="125" rx="7"/><path class="head-private" d="M247 280h176a7 7 0 017 7v25H240V287a7 7 0 017-7z"/><text class="title" x="252" y="302">login_failure_states</text><text class="field" x="252" y="333">PK/FK user_id</text><text class="field" x="252" y="354">failure_count / level</text><text class="field" x="252" y="375">blocked_until</text></g>
+      <g><rect class="entity" x="460" y="280" width="190" height="125" rx="7"/><path class="head-private" d="M467 280h176a7 7 0 017 7v25H460V287a7 7 0 017-7z"/><text class="title" x="472" y="302">auth_audit_events</text><text class="field" x="472" y="333">PK id / FK actor_user_id</text><text class="field" x="472" y="354">FK clinic_id</text><text class="field" x="472" y="375">event_type / result</text></g>
+      <g><rect class="entity" x="680" y="280" width="190" height="125" rx="7"/><path class="head-public" d="M687 280h176a7 7 0 017 7v25H680V287a7 7 0 017-7z"/><text class="title" x="692" y="302">registered_devices</text><text class="field" x="692" y="333">PK id / FK clinic_id</text><text class="field" x="692" y="354">credential_id</text><text class="field" x="692" y="375">status / revoked_at</text></g>
+    </svg>
+    <div class="mobile-relations"><div>auth.users 1 ― 1 profiles</div><div>profiles 1 ― 0..N clinic_memberships</div><div>clinics 1 ― 0..N clinic_memberships</div><div>profiles 1 ― 0..1 login_failure_states</div></div>
+  </section>
+
+  <section class="section" aria-labelledby="inline-reservation-title">
+    <h2 id="inline-reservation-title">予約・変更・印刷ER</h2>
+    <svg class="diagram" viewBox="0 0 900 430" role="img" aria-label="予約、変更履歴、院内反映、自動印刷のER図と多重度">
+      <path class="relation" d="M210 90H240M430 90H460M650 90H680M115 155V280M335 155V280M775 155L555 280M650 345H680"/>
+      <text class="cardinality" x="214" y="82">1</text><text class="cardinality" x="205" y="106">0..N</text>
+      <text class="cardinality" x="434" y="82">1</text><text class="cardinality" x="425" y="106">0..N</text>
+      <text class="cardinality" x="654" y="82">1</text><text class="cardinality" x="642" y="106">0..1</text>
+      <text class="cardinality" x="122" y="175">1</text><text class="cardinality" x="122" y="274">0..N</text>
+      <text class="cardinality" x="342" y="175">1</text><text class="cardinality" x="342" y="274">0..N</text>
+      <text class="cardinality" x="766" y="175">1</text><text class="cardinality" x="548" y="274">0..N</text>
+      <text class="cardinality" x="654" y="337">0..N</text><text class="cardinality" x="666" y="361">1</text>
+
+      <g><rect class="entity" x="20" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M27 25h176a7 7 0 017 7v25H20V32a7 7 0 017-7z"/><text class="title" x="32" y="47">clinics</text><text class="field" x="32" y="78">PK id</text><text class="field" x="32" y="99">name</text><text class="field" x="32" y="120">status</text></g>
+      <g><rect class="entity" x="240" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M247 25h176a7 7 0 017 7v25H240V32a7 7 0 017-7z"/><text class="title" x="252" y="47">reservations</text><text class="field" x="252" y="78">PK id / FK clinic_id</text><text class="field" x="252" y="99">patient / visit_at</text><text class="field" x="252" y="120">status / version</text></g>
+      <g><rect class="entity" x="460" y="25" width="190" height="130" rx="7"/><path class="head-public" d="M467 25h176a7 7 0 017 7v25H460V32a7 7 0 017-7z"/><text class="title" x="472" y="47">reservation_events</text><text class="field" x="472" y="78">PK id / FK reservation_id</text><text class="field" x="472" y="99">event_type / version</text><text class="field" x="472" y="120">before / after</text></g>
+      <g><rect class="entity" x="680" y="25" width="190" height="130" rx="7"/><path class="head-private" d="M687 25h176a7 7 0 017 7v25H680V32a7 7 0 017-7z"/><text class="title" x="692" y="47">print_jobs</text><text class="field" x="692" y="78">PK id</text><text class="field" x="692" y="99">FK event_id UNIQUE</text><text class="field" x="692" y="120">status / next_attempt</text></g>
+
+      <g><rect class="entity" x="20" y="280" width="190" height="125" rx="7"/><path class="head-public" d="M27 280h176a7 7 0 017 7v25H20V287a7 7 0 017-7z"/><text class="title" x="32" y="302">clinic_notifications</text><text class="field" x="32" y="333">FK clinic_id</text><text class="field" x="32" y="354">FK reservation_id</text><text class="field" x="32" y="375">type / acknowledged_at</text></g>
+      <g><rect class="entity" x="240" y="280" width="190" height="125" rx="7"/><path class="head-public" d="M247 280h176a7 7 0 017 7v25H240V287a7 7 0 017-7z"/><text class="title" x="252" y="302">hospital_handoff_tasks</text><text class="field" x="252" y="333">FK reservation_id</text><text class="field" x="252" y="354">target_version / status</text><text class="field" x="252" y="375">completed_at</text></g>
+      <g><rect class="entity" x="460" y="280" width="190" height="125" rx="7"/><path class="head-private" d="M467 280h176a7 7 0 017 7v25H460V287a7 7 0 017-7z"/><text class="title" x="472" y="302">print_attempts</text><text class="field" x="472" y="333">FK print_job_id</text><text class="field" x="472" y="354">FK print_agent_id</text><text class="field" x="472" y="375">result / error_code</text></g>
+      <g><rect class="entity" x="680" y="280" width="190" height="125" rx="7"/><path class="head-private" d="M687 280h176a7 7 0 017 7v25H680V287a7 7 0 017-7z"/><text class="title" x="692" y="302">print_agents</text><text class="field" x="692" y="333">PK id</text><text class="field" x="692" y="354">credential_hash</text><text class="field" x="692" y="375">status / last_seen_at</text></g>
+    </svg>
+    <div class="mobile-relations"><div>clinics 1 ― 0..N reservations</div><div>reservations 1 ― 0..N reservation_events</div><div>reservation_events 1 ― 0..1 print_jobs</div><div>print_jobs 1 ― 0..N print_attempts</div></div>
+  </section>
+</div>
