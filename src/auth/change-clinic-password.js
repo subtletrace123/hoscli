@@ -6,13 +6,14 @@ const { rotateSessionId } = require("./rotate-session-id");
 const {
   requirePasswordChangeSession,
 } = require("./require-password-change-session");
+const { createPasswordHasher } = require("./create-password-hasher");
 
 async function changeClinicPassword(
   session,
   newPassword,
   {
     accountRepository,
-    passwordHasher,
+    passwordHasher = createPasswordHasher(),
     sessionRepository,
     sessionIdGenerator,
   },

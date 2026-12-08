@@ -34,6 +34,7 @@ function parseHash(encoded) {
     !Number.isSafeInteger(params.r) ||
     !Number.isSafeInteger(params.p) ||
     params.N < 2 ||
+    (params.N & (params.N - 1)) !== 0 ||
     params.r < 1 ||
     params.p < 1 ||
     params.N > SCRYPT_N ||
@@ -71,13 +72,17 @@ function createPasswordHasher() {
       }
       const parsed = parseHash(encoded);
       if (!parsed) return false;
-      const derivedKey = await scryptAsync(password, parsed.saltBuffer, KEY_LENGTH, {
-        N: parsed.N,
-        r: parsed.r,
-        p: parsed.p,
-        maxmem: MAX_MEMORY,
-      });
-      return timingSafeEqual(parsed.keyBuffer, derivedKey);
+      try {
+        const derivedKey = await scryptAsync(password, parsed.saltBuffer, KEY_LENGTH, {
+          N: parsed.N,
+          r: parsed.r,
+          p: parsed.p,
+          maxmem: MAX_MEMORY,
+        });
+        return timingSafeEqual(parsed.keyBuffer, derivedKey);
+      } catch {
+        return false;
+      }
     },
   };
 }

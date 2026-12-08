@@ -30,3 +30,10 @@ test("malformed or non-string hashes fail closed", async () => {
   assert.equal(await passwordHasher.verify("Correct1!", "not-a-hash"), false);
   assert.equal(await passwordHasher.verify(null, "not-a-hash"), false);
 });
+
+test("hashes with unsupported scrypt parameters fail closed", async () => {
+  const passwordHasher = createPasswordHasher();
+  const malformed = `scrypt$3$8$1$${Buffer.alloc(16, 1).toString("base64url")}$${Buffer.alloc(32, 1).toString("base64url")}`;
+
+  assert.equal(await passwordHasher.verify("Correct1!", malformed), false);
+});
