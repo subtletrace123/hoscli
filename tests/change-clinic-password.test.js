@@ -4,6 +4,7 @@ const test = require("node:test");
 const {
   changeClinicPassword,
 } = require("../src/auth/change-clinic-password");
+const { createPasswordHasher } = require("../src/auth/create-password-hasher");
 
 test("専用セッションの医院パスワードを更新し初期変更要求を解除する", async () => {
   const session = {
@@ -167,4 +168,92 @@ test("アカウント更新対象がなければセッションを変更しな�
 
   assert.equal(revoked, false);
   assert.equal(saved, false);
+});
+
+test("passwordHasher未指定でも更新済みハッシュを通常ログインで検証できる", async () => {
+  const stored = [];
+  const result = await changeClinicPassword(
+    {
+      id: "session-1",
+      accountId: "clinic-account-1",
+      role: "clinic",
+      access: "password_change_only",
+    },
+    "NewPass1!",
+    {
+      accountRepository: {
+        async updatePassword(accountId, changes) {
+          stored.push(changes.passwordHash);
+          return { id: accountId, role: "clinic", clinicId: "clinic-1", ...changes };
+        },
+      },
+      sessionRepository: { async revoke() {}, async save() {} },
+      sessionIdGenerator: () => "session-2",
+    },
+    new Date("2026-11-29T12:00:00.000Z"),
+  );
+
+  assert.equal(result.id, "session-2");
+  assert.match(stored[0], /^scrypt\$/);
+  assert.equal(await createPasswordHasher().verify("NewPass1!", stored[0]), true);
+});
+
+test("旧セッションの失効に失敗したら新セッションを発行しない", async () => {
+  let saved = false;
+  await assert.rejects(
+    changeClinicPassword(
+      {
+        id: "session-1",
+        accountId: "clinic-account-1",
+        role: "clinic",
+        access: "password_change_only",
+      },
+      "NewPass1!",
+      {
+        accountRepository: {
+          async updatePassword(accountId, changes) {
+            return { id: accountId, role: "clinic", clinicId: "clinic-1", ...changes };
+          },
+        },
+        passwordHasher: { async hash() { return "hashed"; } },
+        sessionRepository: {
+          async revoke() { throw new Error("session store unavailable"); },
+          async save() { saved = true; },
+        },
+        sessionIdGenerator: () => "session-2",
+      },
+    ),
+    /session store unavailable/,
+  );
+  assert.equal(saved, false);
+});
+
+test("新セッション保存に失敗したら旧セッションは失効済みのまま", async () => {
+  let revoked = false;
+  await assert.rejects(
+    changeClinicPassword(
+      {
+        id: "session-1",
+        accountId: "clinic-account-1",
+        role: "clinic",
+        access: "password_change_only",
+      },
+      "NewPass1!",
+      {
+        accountRepository: {
+          async updatePassword(accountId, changes) {
+            return { id: accountId, role: "clinic", clinicId: "clinic-1", ...changes };
+          },
+        },
+        passwordHasher: { async hash() { return "hashed"; } },
+        sessionRepository: {
+          async revoke() { revoked = true; },
+          async save() { throw new Error("session store unavailable"); },
+        },
+        sessionIdGenerator: () => "session-2",
+      },
+    ),
+    /session store unavailable/,
+  );
+  assert.equal(revoked, true);
 });
