@@ -6,11 +6,12 @@ const { requireAccountRole } = require("./require-account-role");
 const { ensureLoginNotRestricted } = require("./ensure-login-not-restricted");
 const { rejectLogin } = require("./reject-login");
 const { createSecureSessionId } = require("./create-secure-session-id");
+const { createPasswordHasher } = require("./create-password-hasher");
 
 async function authenticateHospitalStaff(credentials, dependencies) {
   const {
     accountRepository,
-    passwordVerifier,
+    passwordVerifier = createPasswordHasher(),
     sessionRepository,
     auditEventRepository,
     loginFailureStateRepository,

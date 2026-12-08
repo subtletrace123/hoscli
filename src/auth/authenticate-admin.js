@@ -11,11 +11,12 @@ const {
   ADMIN_LOGIN_FAILURE_REASONS,
 } = require("./admin-login-failure-reasons");
 const { createSecureSessionId } = require("./create-secure-session-id");
+const { createPasswordHasher } = require("./create-password-hasher");
 
 async function authenticateAdmin(credentials, dependencies) {
   const {
     accountRepository,
-    passwordVerifier,
+    passwordVerifier = createPasswordHasher(),
     secondFactorVerifier,
     sessionRepository,
     auditEventRepository,

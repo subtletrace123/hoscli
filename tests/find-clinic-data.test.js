@@ -10,7 +10,7 @@ const { authenticateClinic } = require("../src/auth/authenticate-clinic");
 const { createInMemoryLoginFixture } = require("../src/in-memory-login-fixture");
 
 test("医院ログインで生成したセッションから自院データだけを取得する", async () => {
-  const fixture = createInMemoryLoginFixture({
+  const fixture = await createInMemoryLoginFixture({
     account: {
       id: "account-1",
       loginId: "clinic-login",

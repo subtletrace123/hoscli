@@ -6,15 +6,18 @@ const {
 const {
   createInMemoryLoginFailureStateRepository,
 } = require("./in-memory-login-failure-state-repository");
+const { createPasswordHasher } = require("./auth/create-password-hasher");
 
-function createInMemoryLoginFixture({ account, password, now }) {
+async function createInMemoryLoginFixture({ account, password, now }) {
   const accountRepository = createInMemoryAccountRepository();
   const sessionRepository = createInMemorySessionRepository();
   const auditEventRepository = createInMemoryAuditEventRepository();
   const loginFailureStateRepository =
     createInMemoryLoginFailureStateRepository();
+  const passwordHasher = createPasswordHasher();
+  const passwordHash = await passwordHasher.hash(password);
 
-  accountRepository.save(account);
+  await accountRepository.save({ ...account, passwordHash });
 
   return {
     accountRepository,
@@ -22,11 +25,7 @@ function createInMemoryLoginFixture({ account, password, now }) {
     auditEventRepository,
     dependencies: {
       accountRepository,
-      passwordVerifier: {
-        async verify(value, hash) {
-          return value === password && hash === account.passwordHash;
-        },
-      },
+      passwordVerifier: passwordHasher,
       sessionRepository,
       auditEventRepository,
       loginFailureStateRepository,

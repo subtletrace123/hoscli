@@ -13,6 +13,7 @@ const {
 } = require("./reset-stored-login-failure");
 const { createSecureSessionId } = require("./create-secure-session-id");
 const { requireAccountRole } = require("./require-account-role");
+const { createPasswordHasher } = require("./create-password-hasher");
 
 async function authenticateClinic(credentials, dependencies) {
   const {
@@ -20,7 +21,7 @@ async function authenticateClinic(credentials, dependencies) {
     auditEventRepository,
     loginFailureStateRepository,
     loginFailureObservationPeriodMs,
-    passwordVerifier,
+    passwordVerifier = createPasswordHasher(),
     sessionRepository,
     clock,
     sessionIdGenerator = createSecureSessionId,

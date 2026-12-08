@@ -12,7 +12,7 @@ const { requireActiveSession } = require("../src/auth/require-active-session");
 
 test("ログアウト処理を統合検証し、セッションを再利用できない", async () => {
   const now = new Date("2026-11-03T01:00:00.000Z");
-  const fixture = createInMemoryLoginFixture({
+  const fixture = await createInMemoryLoginFixture({
     account: {
       id: "clinic-1",
       loginId: "clinic-login",
