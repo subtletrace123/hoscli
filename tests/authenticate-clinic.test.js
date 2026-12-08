@@ -6,6 +6,7 @@ const {
   LoginRestrictedError,
 } = require("../src/auth/authentication-error");
 const { authenticateClinic } = require("../src/auth/authenticate-clinic");
+const { createPasswordHasher } = require("../src/auth/create-password-hasher");
 
 const ACTIVE_ACCOUNT = {
   id: "account-1",
@@ -331,4 +332,36 @@ test("初期パスワードでログインするとパスワード変更専用�
 
   assert.equal(session.access, "password_change_only");
   assert.deepEqual(fixture.savedSessions, [session]);
+});
+
+test("passwordVerifier未指定時は実ハッシャーで医院ログインを照合する", async () => {
+  const passwordHasher = createPasswordHasher();
+  const passwordHash = await passwordHasher.hash("Correct1!");
+  const account = {
+    id: "clinic-1",
+    loginId: "clinic-login",
+    role: "clinic",
+    clinicId: "clinic-1",
+    passwordHash,
+    status: "active",
+  };
+  const saved = [];
+
+  const session = await authenticateClinic(
+    { loginId: account.loginId, password: "Correct1!" },
+    {
+      accountRepository: { async findByLoginId() { return account; } },
+      sessionRepository: { async save(value) { saved.push(value); } },
+      auditEventRepository: { async save() {} },
+      loginFailureStateRepository: {
+        async findByAccountId() { return null; },
+        async save() {},
+      },
+      clock: { now: () => new Date("2026-12-08T00:00:00.000Z") },
+      sessionIdGenerator: () => "session-1",
+    },
+  );
+
+  assert.equal(session.id, "session-1");
+  assert.equal(saved.length, 1);
 });

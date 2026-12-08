@@ -7,7 +7,7 @@ const {
 } = require("../src/in-memory-login-fixture");
 
 test("インメモリ依存関係で医院ログインを統合検証する", async () => {
-  const fixture = createInMemoryLoginFixture({
+  const fixture = await createInMemoryLoginFixture({
     account: {
       id: "clinic-1",
       loginId: "clinic-login",
@@ -19,6 +19,8 @@ test("インメモリ依存関係で医院ログインを統合検証する", as
     password: "correct-password",
     now: new Date("2026-11-03T01:00:00.000Z"),
   });
+  const storedAccount = await fixture.accountRepository.findByLoginId("clinic-login");
+  assert.match(storedAccount.passwordHash, /^scrypt\$/);
 
   const session = await authenticateClinic(
     { loginId: "clinic-login", password: "correct-password" },
@@ -30,8 +32,8 @@ test("インメモリ依存関係で医院ログインを統合検証する", as
   assert.equal((await fixture.auditEventRepository.list())[0].eventType, "login_succeeded");
 });
 
-test("統合フィクスチャは登録済みパスワード以外を成功扱いしない", () => {
-  const fixture = createInMemoryLoginFixture({
+test("統合フィクスチャは登録済みパスワード以外を成功扱いしない", async () => {
+  const fixture = await createInMemoryLoginFixture({
     account: { id: "clinic-1", loginId: "clinic-login", passwordHash: "hash" },
     password: "correct-password",
     now: new Date("2026-11-03T01:00:00.000Z"),
