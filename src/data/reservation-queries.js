@@ -1,5 +1,5 @@
 const RESERVATIONS_BY_CLINIC_QUERY =
-  "SELECT * FROM reservations WHERE clinic_id = $1";
+  "SELECT * FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
 const CREATE_RESERVATION_QUERY =
   "WITH next_number AS (INSERT INTO clinic_reservation_counters (clinic_id, last_number) VALUES ($1, 1) ON CONFLICT (clinic_id) DO UPDATE SET last_number = clinic_reservation_counters.last_number + 1, updated_at = now() RETURNING last_number) INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, phone_number, referral_category, visit_date, visit_time) SELECT $1, 'R-' || lpad(next_number.last_number::text, 6, '0'), $2, $3, $4, $5, $6, $7 FROM next_number RETURNING *";
 const RESERVATION_BY_ID_AND_CLINIC_QUERY =

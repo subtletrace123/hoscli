@@ -22,9 +22,11 @@ function createSqlReservationRepository(db) {
         ]),
       );
     },
-    async list(clinicId) {
+    async list(clinicId, pagination = {}) {
+      const limit = pagination.limit ?? 100;
+      const offset = pagination.offset ?? 0;
       return withClinicRlsScope(db, clinicId, async (client) => {
-        const result = await client.query(RESERVATIONS_BY_CLINIC_QUERY, [clinicId]);
+        const result = await client.query(RESERVATIONS_BY_CLINIC_QUERY, [clinicId, limit, offset]);
         return result.rows;
       });
     },

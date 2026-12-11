@@ -63,6 +63,70 @@ test("HTTP server connects the clinic login handler and returns its secure sessi
   assert.deepEqual(await response.json(), { passwordChangeRequired: false });
 });
 
+test("HTTP server routes clinic reservation GET and POST requests to the authenticated handler", async (t) => {
+  const received = [];
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    clinicReservationsHandler: async (request) => {
+      received.push(request);
+      return request.method === "GET"
+        ? { status: 200, body: { reservations: [] } }
+        : { status: 201, body: { reservation: { id: "reservation-1" } } };
+    },
+  });
+  const origin = new URL(baseUrl).origin;
+
+  const list = await fetch(`${baseUrl}/api/clinic/reservations?limit=20&offset=40`, {
+    headers: { origin, cookie: "__Host-session=session-1" },
+  });
+  const create = await fetch(`${baseUrl}/api/clinic/reservations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, cookie: "__Host-session=session-1" },
+    body: JSON.stringify({ patientName: "Synthetic Patient" }),
+  });
+
+  assert.equal(list.status, 200);
+  assert.deepEqual(await list.json(), { reservations: [] });
+  assert.equal(create.status, 201);
+  assert.deepEqual(await create.json(), { reservation: { id: "reservation-1" } });
+  assert.deepEqual(received.map(({ method }) => method), ["GET", "POST"]);
+  assert.deepEqual(received[0].query, { limit: "20", offset: "40" });
+  assert.equal(received[1].body.patientName, "Synthetic Patient");
+});
+
+test("HTTP server returns 503 when clinic reservation database access is unavailable", async (t) => {
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    clinicReservationsHandler: null,
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/reservations`, {
+    headers: { origin: new URL(baseUrl).origin, cookie: "__Host-session=session-1" },
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Reservations are unavailable" },
+  });
+});
+
+test("HTTP server rejects cross-origin clinic reservation writes", async (t) => {
+  let called = false;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    clinicReservationsHandler: async () => { called = true; return { status: 201, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/reservations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://attacker.example" },
+    body: JSON.stringify({ patientName: "Synthetic Patient" }),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(called, false);
+});
+
 test("HTTP server rejects unsupported methods, content types, and malformed JSON", async (t) => {
   let calls = 0;
   const baseUrl = await startServer(t, {

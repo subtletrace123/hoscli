@@ -11,7 +11,9 @@ function createPool({ failOn } = {}) {
   const client = {
     async query(sql, parameters = []) {
       calls.push({ sql, parameters });
-      if (sql === failOn) throw new Error("query failed");
+      if (typeof failOn === "string" ? sql === failOn : failOn?.test(sql)) {
+        throw new Error("query failed");
+      }
       return { rows: [{ id: "reservation-1", clinic_id: "clinic-1" }] };
     },
     release() { calls.push({ sql: "RELEASE" }); },
@@ -52,7 +54,7 @@ test("every reservation operation sets the clinic RLS context transaction-locall
 });
 
 test("reservation repository rolls back and releases the client after a scoped query fails", async () => {
-  const { calls, pool } = createPool({ failOn: "SELECT * FROM reservations WHERE clinic_id = $1" });
+  const { calls, pool } = createPool({ failOn: /SELECT \* FROM reservations WHERE clinic_id = \$1/ });
   const repository = createSqlReservationRepository(pool);
 
   await assert.rejects(repository.list("clinic-1"), /query failed/);

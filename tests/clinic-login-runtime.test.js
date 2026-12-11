@@ -11,6 +11,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   });
 
   assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
 });
@@ -26,6 +27,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
   });
 
   assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
 });
@@ -141,5 +143,85 @@ test("successful clinic login persists session and audit event through PostgreSQ
   assert.deepEqual(session.body, { passwordChangeRequired: false });
   assert.ok(sqlCalls.some((call) => /INSERT INTO sessions/i.test(call.sql)));
   assert.ok(sqlCalls.some((call) => /INSERT INTO audit_logs/i.test(call.sql)));
+  await runtime.close();
+});
+
+test("clinic login runtime connects validated clinic sessions to the RLS-scoped reservation repository", async () => {
+  const sqlCalls = [];
+  const accountRow = {
+    id: "account-1",
+    clinic_id: "clinic-1",
+    login_id: "clinic-a",
+    role: "clinic",
+    password_hash: "test-hash",
+    status: "active",
+    must_change_password: false,
+    password_changed_at: null,
+  };
+  const sessionRow = {
+    id: "session-1",
+    account_id: "account-1",
+    role: "clinic",
+    clinic_id: "clinic-1",
+    access: null,
+    authenticated_at: new Date(Date.now() - 60_000),
+    expires_at: new Date(Date.now() + 60_000),
+    revoked_at: null,
+  };
+  const reservation = { id: "reservation-1", clinic_id: "clinic-1" };
+  const client = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations/i.test(sql)) return { rows: [reservation] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM sessions/i.test(sql)) return { rows: [sessionRow] };
+      if (/FROM accounts/i.test(sql)) return { rows: [accountRow] };
+      return { rows: [] };
+    },
+    async connect() { return client; },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => pool,
+  });
+
+  const response = await runtime.clinicReservationsHandler({
+    method: "GET",
+    headers: { cookie: "__Host-session=session-1" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservations: [reservation] } });
+  assert.ok(sqlCalls.some((call) => call.sql === "SELECT set_config('app.clinic_id', $1, true)" && call.parameters[0] === "clinic-1"));
+  assert.ok(sqlCalls.some((call) => /FROM reservations WHERE clinic_id = \$1/i.test(call.sql) && call.parameters[0] === "clinic-1"));
+  await runtime.close();
+});
+
+test("clinic reservation runtime rejects missing sessions before querying reservations", async () => {
+  const sqlCalls = [];
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      return { rows: [] };
+    },
+    async connect() { throw new Error("reservation query must not run"); },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => pool,
+  });
+
+  await assert.rejects(
+    runtime.clinicReservationsHandler({ method: "GET", headers: {} }),
+    (error) => error.status === 401 && error.code === "UNAUTHENTICATED",
+  );
+  assert.equal(sqlCalls.length, 0);
   await runtime.close();
 });
