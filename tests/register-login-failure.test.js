@@ -105,3 +105,50 @@ test("制限段階に入ると管理側で確認できる監査イベントを�
   assert.equal("password" in fixture.savedAuditEvents[0], false);
   assert.equal("passwordHash" in fixture.savedAuditEvents[0], false);
 });
+
+test("uses atomic failure registration when the repository provides it", async () => {
+  const accountId = "account-atomic";
+  const failedAt = new Date("2026-11-01T01:00:04.000Z");
+  const previousState = {
+    consecutiveFailures: 4,
+    restrictionStage: 0,
+    blockedUntil: null,
+    lastFailedAt: new Date("2026-11-01T01:00:03.000Z"),
+  };
+  const state = {
+    consecutiveFailures: 5,
+    restrictionStage: 1,
+    blockedUntil: new Date("2026-11-01T01:05:04.000Z"),
+    lastFailedAt: failedAt,
+  };
+  const calls = [];
+
+  const result = await registerLoginFailure({
+    accountId,
+    clinicId: "clinic-1",
+    failedAt,
+    observationPeriodMs: 24 * 60 * 60 * 1000,
+  }, {
+    loginFailureStateRepository: {
+      async registerFailure(...args) {
+        calls.push(args);
+        return { previousState, state };
+      },
+      async findByAccountId() { assert.fail("atomic path must not perform a separate read"); },
+      async save() { assert.fail("atomic path must not perform a separate write"); },
+    },
+    auditEventRepository: { async save(event) { calls.push(event); } },
+  });
+
+  assert.deepEqual(result, state);
+  assert.deepEqual(calls[0], [accountId, failedAt, 24 * 60 * 60 * 1000]);
+  assert.deepEqual(calls[1], {
+    eventType: "login_restricted",
+    clinicId: "clinic-1",
+    accountId,
+    restrictionStage: 1,
+    consecutiveFailures: 5,
+    blockedUntil: state.blockedUntil,
+    createdAt: failedAt,
+  });
+});

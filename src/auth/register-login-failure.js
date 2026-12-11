@@ -10,16 +10,26 @@ async function registerLoginFailure(
   { accountId, clinicId, failedAt, observationPeriodMs },
   { auditEventRepository, loginFailureStateRepository },
 ) {
-  const storedState =
-    await loginFailureStateRepository.findByAccountId(accountId);
-  const currentState = storedState ?? createLoginFailureState();
-  const nextState = advanceLoginFailureState({
-    state: currentState,
-    failedAt,
-    observationPeriodMs,
-  });
-
-  await loginFailureStateRepository.save(accountId, nextState);
+  let currentState;
+  let nextState;
+  if (typeof loginFailureStateRepository.registerFailure === "function") {
+    ({ previousState: currentState, state: nextState } =
+      await loginFailureStateRepository.registerFailure(
+        accountId,
+        failedAt,
+        observationPeriodMs,
+      ));
+  } else {
+    const storedState =
+      await loginFailureStateRepository.findByAccountId(accountId);
+    currentState = storedState ?? createLoginFailureState();
+    nextState = advanceLoginFailureState({
+      state: currentState,
+      failedAt,
+      observationPeriodMs,
+    });
+    await loginFailureStateRepository.save(accountId, nextState);
+  }
 
   if (nextState.restrictionStage > currentState.restrictionStage) {
     await recordLoginRestriction({
