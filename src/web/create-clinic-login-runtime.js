@@ -14,7 +14,11 @@ function createClinicLoginRuntime(options = {}) {
   const environment = options.environment ?? process.env;
   const createPool = options.createPool ?? createPostgresPool;
 
-  if (typeof environment.DATABASE_URL !== "string" || environment.DATABASE_URL.trim() === "") {
+  if (
+    typeof environment.DATABASE_URL !== "string" ||
+    environment.DATABASE_URL.trim() === "" ||
+    environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
+  ) {
     return { clinicLoginHandler: null, async close() {} };
   }
 

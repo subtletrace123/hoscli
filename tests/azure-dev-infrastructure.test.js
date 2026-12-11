@@ -32,6 +32,18 @@ test("Azure development Bicep protects bootstrap credentials and runs supported 
   assert.doesNotMatch(bicep, /output\s+\w*(?:password|secret|connectionString)/i);
 });
 
+test("Azure Web App resolves its least-privilege database URL from Key Vault", async () => {
+  const bicep = await readFile(bicepPath, "utf8");
+
+  assert.match(bicep, /service:\s*'Microsoft\.KeyVault'/);
+  assert.match(bicep, /virtualNetworkRules:[\s\S]*?appIntegrationSubnet\.id/);
+  assert.match(bicep, /DATABASE_URL:\s*'@Microsoft\.KeyVault\(VaultName=\$\{keyVaultName\};SecretName=postgres-app-database-url\)'/);
+  assert.match(bicep, /Microsoft\.Authorization\/roleAssignments@/);
+  assert.match(bicep, /4633458b-17de-408a-b874-0445c86b69e6/);
+  assert.match(bicep, /principalId:\s*webApp\.identity\.principalId/);
+  assert.doesNotMatch(bicep, /param postgresAppDatabasePassword/);
+});
+
 test("README links to the Azure development infrastructure guide", async () => {
   const readme = await readFile("README.md", "utf8");
 

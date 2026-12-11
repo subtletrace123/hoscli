@@ -15,6 +15,21 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   await runtime.close();
 });
 
+test("clinic login runtime leaves Key Vault references unresolved until Azure supplies the secret", async () => {
+  let poolCreated = false;
+  const runtime = createClinicLoginRuntime({
+    environment: {
+      NODE_ENV: "development",
+      DATABASE_URL: "@Microsoft.KeyVault(VaultName=dev;SecretName=postgres-app-database-url)",
+    },
+    createPool() { poolCreated = true; throw new Error("must not parse unresolved reference"); },
+  });
+
+  assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(poolCreated, false);
+  await runtime.close();
+});
+
 test("clinic login runtime uses PostgreSQL auth-state repositories in production mode", async () => {
   const sqlCalls = [];
   let closed = false;
