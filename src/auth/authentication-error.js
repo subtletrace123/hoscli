@@ -14,6 +14,7 @@ class LoginRestrictedError extends Error {
     super("Login temporarily restricted");
     this.name = "LoginRestrictedError";
     this.code = "LOGIN_RESTRICTED";
+    this.status = HTTP_STATUS.TOO_MANY_REQUESTS;
     this.retryAt = retryAt;
   }
 }
