@@ -6,6 +6,8 @@ App Serviceは`/healthz`をヘルスチェック先として使い、アプリ�
 
 医院ログインは`POST /api/clinic/login`です。`DATABASE_URL`がない場合は503を返します。ログイン失敗状態と監査イベントの保存にはマイグレーション`0002_auth_state.sql`が必要です。DB管理者ではなく最小権限のアプリ用DBユーザーを使ってください。このエンドポイントと開発用設定だけでは実患者情報を扱う実証の開始条件を満たしません。
 
+医院予約APIは`GET /api/clinic/reservations?limit=50&offset=0`で自院予約一覧を取得し、`POST /api/clinic/reservations`で予約を作成します。一覧は1ページ最大100件です。両方とも有効な医院セッションが必要で、医院IDはセッションから決定します。POSTは同一オリジンからの要求だけを受け付け、予約本文の医院IDなど許可されていない項目はDBへ渡しません。
+
 App Serviceのシステム割り当てマネージドIDには、Key Vaultの`Key Vault Secrets User`ロールだけを割り当てます。`DATABASE_URL`は`postgres-app-database-url`シークレットへのKey Vault参照で渡します。開発者はアプリ用DBロールを作成し、その接続URLをKey Vaultへ登録してください。PostgreSQLはプライベートネットワーク内なので、ロール作成・接続確認はVNet経由で実行する必要があります。シークレットが未登録または参照未解決なら、ログインルートは503になります。
 
 Key Vaultのファイアウォールは開発者IPとApp Service統合サブネットからのアクセスだけを許可します。Key Vault参照の読み取りには、App ServiceのVNet統合とサブネット上の`Microsoft.KeyVault`サービスエンドポイントを使います。Bicepのデプロイには、システム割り当てIDへのRBACロール割り当てを作成できる権限も必要です。[App ServiceのKey Vault参照](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references)と[Key Vaultネットワーク規則](https://learn.microsoft.com/en-us/azure/key-vault/general/overview-vnet-service-endpoints)を参照してください。

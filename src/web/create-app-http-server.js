@@ -7,6 +7,7 @@ function createHttpError(status, code, message) {
   const error = new Error(message);
   error.status = status;
   error.code = code;
+  if (status === 503) error.publicMessage = message;
   return error;
 }
 
@@ -57,7 +58,10 @@ function writeError(response, error) {
   const publicError = status === 500
     ? { code: "INTERNAL_ERROR", message: "Internal server error" }
     : status === 503
-      ? { code: "SERVICE_UNAVAILABLE", message: "Login is unavailable" }
+      ? {
+        code: "SERVICE_UNAVAILABLE",
+        message: typeof error.publicMessage === "string" ? error.publicMessage : "Service unavailable",
+      }
       : {
         code: typeof error.code === "string" ? error.code : "REQUEST_REJECTED",
         message: typeof error.message === "string" ? error.message : "Request could not be processed",
@@ -82,15 +86,16 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null }) {
   return createServer(async (request, response) => {
-    let pathname;
+    let requestUrl;
     try {
-      pathname = new URL(request.url, "http://localhost").pathname;
+      requestUrl = new URL(request.url, "http://localhost");
     } catch {
       writeError(response, createHttpError(400, "INVALID_URL", "Invalid request URL"));
       return;
     }
+    const pathname = requestUrl.pathname;
 
     if (pathname === "/healthz") {
       if (request.method !== "GET") {
@@ -102,28 +107,34 @@ function createAppHttpServer({ clinicLoginHandler }) {
       return;
     }
 
-    if (pathname !== "/api/clinic/login") {
+    const isClinicLogin = pathname === "/api/clinic/login";
+    const isClinicReservations = pathname === "/api/clinic/reservations";
+    if (!isClinicLogin && !isClinicReservations) {
       writeJson(response, 404, { error: { code: "NOT_FOUND", message: "Not Found" } });
       return;
     }
-    if (request.method !== "POST") {
-      response.setHeader("allow", "POST");
+    const allowedMethods = isClinicLogin ? ["POST"] : ["GET", "POST"];
+    if (!allowedMethods.includes(request.method)) {
+      response.setHeader("allow", allowedMethods.join(", "));
       writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
       return;
     }
-    if (typeof clinicLoginHandler !== "function") {
-      writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", "Login is unavailable"));
+    const handler = isClinicLogin ? clinicLoginHandler : clinicReservationsHandler;
+    if (typeof handler !== "function") {
+      const message = isClinicLogin ? "Login is unavailable" : "Reservations are unavailable";
+      writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", message));
       return;
     }
 
     try {
-      if (!hasSameOrigin(request)) {
+      if (request.method !== "GET" && !hasSameOrigin(request)) {
         throw createHttpError(403, "CSRF_INVALID", "Cross-origin request rejected");
       }
-      const body = await readJsonBody(request);
-      const result = await clinicLoginHandler({
+      const body = request.method === "GET" ? undefined : await readJsonBody(request);
+      const result = await handler({
         method: request.method,
         path: pathname,
+        query: Object.fromEntries(requestUrl.searchParams.entries()),
         headers: request.headers,
         body,
       });

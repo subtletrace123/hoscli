@@ -16,12 +16,12 @@ test("予約一覧SQLは医院IDをプレースホルダーで絞り込む", asy
     },
   }));
 
-  const result = await repository.list("clinic-1");
+  const result = await repository.list("clinic-1", { limit: 20, offset: 40 });
 
   assert.deepEqual(result, rows);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /WHERE\s+clinic_id\s*=\s*\$1/i);
-  assert.deepEqual(calls[0].parameters, ["clinic-1"]);
+  assert.match(calls[0].sql, /WHERE\s+clinic_id\s*=\s*\$1[\s\S]*LIMIT\s+\$2\s+OFFSET\s+\$3/i);
+  assert.deepEqual(calls[0].parameters, ["clinic-1", 20, 40]);
 });
 
 test("予約取得SQLは予約IDと医院IDをプレースホルダーで絞り込む", async () => {
