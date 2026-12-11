@@ -241,6 +241,7 @@ resource webApp 'Microsoft.Web/sites@2024-11-01' = {
     publicNetworkAccess: 'Enabled'
     siteConfig: {
       linuxFxVersion: 'NODE|24-lts'
+      healthCheckPath: '/healthz'
       alwaysOn: true
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'

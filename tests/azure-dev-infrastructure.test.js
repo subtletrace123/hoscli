@@ -20,6 +20,7 @@ test("Azure development Bicep keeps PostgreSQL private and app ingress restricte
   assert.match(bicep, /ipSecurityRestrictionsDefaultAction:\s*'Deny'/);
   assert.match(bicep, /ipAddress:\s*developerIpCidr/);
   assert.match(bicep, /virtualNetworkSubnetId:\s*appIntegrationSubnet\.id/);
+  assert.match(bicep, /healthCheckPath:\s*'\/healthz'/);
 });
 
 test("Azure development Bicep protects bootstrap credentials and runs supported Node.js", async () => {
