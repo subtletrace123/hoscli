@@ -12,6 +12,8 @@ Key Vaultのファイアウォールは開発者IPとApp Service統合サブネ�
 
 DBマイグレーションはアプリ用DBユーザーと権限を分けて実行します。`npm run db:migrate`は`DATABASE_MIGRATION_URL`が設定されている場合にそちらを優先し、未設定ならローカル開発用に`DATABASE_URL`へフォールバックします。昇格権限のURLはApp Serviceの設定や`DATABASE_URL`には登録せず、VNet内の一時的なマイグレーション実行環境だけに渡してください。
 
+マイグレーションの前にDB管理者で`hoscli_app`を`NOLOGIN`ロールとして作成し、アプリ用ログインロールにそのロールを付与してください。`0003_runtime_role_privileges.sql`はアプリが使うテーブルと列に必要な参照・追加・更新権限だけを付与し、削除・テーブル作成権限は付与しません。医院アカウントの作成・停止など運用管理用の操作はこのロールの範囲外です。
+
 ## 作成するもの
 
 - Linux App Service。HTTPSのみ、TLS 1.2以上、FTPS無効。WebサイトとSCMへのアクセスは指定した開発者IPに限定します。
