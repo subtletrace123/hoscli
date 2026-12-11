@@ -73,6 +73,11 @@ resource appIntegrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05
   name: 'app-integration'
   properties: {
     addressPrefix: '10.42.0.0/26'
+    serviceEndpoints: [
+      {
+        service: 'Microsoft.KeyVault'
+      }
+    ]
     delegations: [
       {
         name: 'app-service-delegation'
@@ -140,6 +145,12 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
       ipRules: [
         {
           value: developerIpCidr
+        }
+      ]
+      virtualNetworkRules: [
+        {
+          id: appIntegrationSubnet.id
+          ignoreMissingVnetServiceEndpoint: false
         }
       ]
     }
@@ -258,22 +269,38 @@ resource webApp 'Microsoft.Web/sites@2024-11-01' = {
       ]
       ipSecurityRestrictionsDefaultAction: 'Deny'
       scmIpSecurityRestrictionsUseMain: true
-      appSettings: [
-        {
-          name: 'WEBSITE_NODE_DEFAULT_VERSION'
-          value: '~24'
-        }
-        {
-          name: 'NODE_ENV'
-          value: 'development'
-        }
-      ]
     }
   }
   tags: {
     environment: 'development'
     dataClass: 'synthetic-only'
   }
+}
+
+resource appKeyVaultSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(keyVault.id, webApp.id, 'key-vault-secrets-user')
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      '4633458b-17de-408a-b874-0445c86b69e6'
+    )
+    principalId: webApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource webAppSettings 'Microsoft.Web/sites/config@2024-11-01' = {
+  parent: webApp
+  name: 'appsettings'
+  properties: {
+    WEBSITE_NODE_DEFAULT_VERSION: '~24'
+    NODE_ENV: 'development'
+    DATABASE_URL: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=postgres-app-database-url)'
+  }
+  dependsOn: [
+    appKeyVaultSecretsUser
+  ]
 }
 
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
