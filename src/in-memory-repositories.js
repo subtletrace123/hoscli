@@ -5,6 +5,7 @@ function createInMemoryAccountRepository() {
   return {
     async save(account) { accounts.set(account.loginId, account); },
     async findByLoginId(loginId) { return accounts.get(loginId) ?? null; },
+    async findById(id) { return accounts.list().find((account) => account.id === id) ?? null; },
     async updatePassword(accountId, changes) {
       const account = accounts.list().find((value) => value.id === accountId);
       if (!account) return null;
