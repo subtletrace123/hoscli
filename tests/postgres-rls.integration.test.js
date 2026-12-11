@@ -54,6 +54,12 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     );
     assert.deepEqual(crossClinicUpdate.rows, []);
 
+    const crossClinicRead = await client.query(
+      "SELECT id FROM reservations WHERE id = $1",
+      [reservationB],
+    );
+    assert.deepEqual(crossClinicRead.rows, []);
+
     await assert.rejects(
       client.query(
         `INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)

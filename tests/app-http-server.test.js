@@ -122,9 +122,43 @@ test("HTTP server rejects cross-origin clinic reservation writes", async (t) => 
     headers: { "content-type": "application/json", origin: "https://attacker.example" },
     body: JSON.stringify({ patientName: "Synthetic Patient" }),
   });
+  const itemResponse = await fetch(`${baseUrl}/api/clinic/reservations/65a1fb56-1f71-4c32-9086-417c2f4b4cd9`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", origin: "https://attacker.example" },
+    body: JSON.stringify({ status: "cancelled" }),
+  });
 
   assert.equal(response.status, 403);
+  assert.equal(itemResponse.status, 403);
   assert.equal(called, false);
+});
+
+test("HTTP server routes clinic reservation item GET and PATCH requests", async (t) => {
+  const received = [];
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    clinicReservationsHandler: async (request) => {
+      received.push(request);
+      return { status: 200, body: { reservation: { id: request.reservationId, status: request.body?.status ?? "confirmed" } } };
+    },
+  });
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const origin = new URL(baseUrl).origin;
+
+  const get = await fetch(`${baseUrl}/api/clinic/reservations/${reservationId}`, {
+    headers: { origin, cookie: "__Host-session=session-1" },
+  });
+  const patch = await fetch(`${baseUrl}/api/clinic/reservations/${reservationId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", origin, cookie: "__Host-session=session-1" },
+    body: JSON.stringify({ status: "cancelled" }),
+  });
+
+  assert.equal(get.status, 200);
+  assert.deepEqual(await get.json(), { reservation: { id: reservationId, status: "confirmed" } });
+  assert.equal(patch.status, 200);
+  assert.deepEqual(await patch.json(), { reservation: { id: reservationId, status: "cancelled" } });
+  assert.deepEqual(received.map(({ reservationId: id }) => id), [reservationId, reservationId]);
 });
 
 test("HTTP server rejects unsupported methods, content types, and malformed JSON", async (t) => {

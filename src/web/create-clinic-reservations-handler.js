@@ -1,4 +1,5 @@
 const { authorizeApiRequest } = require("../auth/authorize-api-request");
+const { getClinicReservation, updateClinicReservation } = require("../data/clinic-reservation-access");
 
 const DEFAULT_RESERVATION_PAGE_SIZE = 50;
 const MAX_RESERVATION_PAGE_SIZE = 100;
@@ -37,9 +38,52 @@ function methodNotAllowed() {
   return error;
 }
 
+function reservationNotFound() {
+  const error = new Error("Reservation not found");
+  error.status = 404;
+  error.code = "NOT_FOUND";
+  return error;
+}
+
+function invalidReservationStatus() {
+  const error = new Error("Invalid reservation status");
+  error.status = 400;
+  error.code = "INVALID_RESERVATION_STATUS";
+  return error;
+}
+
+function isReservationId(value) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 function createClinicReservationsHandler({ repository }) {
   return async function clinicReservationsHandler(request) {
     const session = authorizeApiRequest(request?.session, "clinic");
+
+    if (request.reservationId !== undefined) {
+      if (!isReservationId(request.reservationId)) throw reservationNotFound();
+
+      if (request.method === "GET") {
+        const reservation = await getClinicReservation(session, request.reservationId, repository);
+        if (reservation === null) throw reservationNotFound();
+        return { status: 200, body: { reservation } };
+      }
+
+      if (request.method === "PATCH") {
+        const status = request.body?.status;
+        if (!["confirmed", "cancelled"].includes(status)) throw invalidReservationStatus();
+        const reservation = await updateClinicReservation(
+          session,
+          request.reservationId,
+          { status },
+          repository,
+        );
+        if (reservation === null) throw reservationNotFound();
+        return { status: 200, body: { reservation } };
+      }
+
+      throw methodNotAllowed();
+    }
 
     if (request.method === "GET") {
       const pagination = parsePagination(request.query);
