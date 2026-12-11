@@ -32,3 +32,20 @@ test("監査ログから秘密情報を除外する", () => {
     accountId: "account-1",
   });
 });
+
+test("nested audit metadata also removes secret fields", () => {
+  assert.deepEqual(sanitizeAuditEvent({
+    eventType: "login_failed",
+    details: {
+      reason: "invalid_password",
+      password: "secret",
+      nested: { accessToken: "token", safe: true },
+    },
+  }), {
+    eventType: "login_failed",
+    details: {
+      reason: "invalid_password",
+      nested: { safe: true },
+    },
+  });
+});
