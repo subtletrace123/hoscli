@@ -1,0 +1,38 @@
+# Azure開発環境テンプレート
+
+`main.bicep`は架空データのみを使う開発環境の土台です。Azureへのデプロイはまだ実行していません。
+
+## 作成するもの
+
+- Linux App Service。HTTPSのみ、TLS 1.2以上、FTPS無効。WebサイトとSCMへのアクセスは指定した開発者IPに限定します。
+- App ServiceのVNet統合用サブネットと、PostgreSQL用の委任サブネット。
+- パブリックアクセスを無効にしたAzure Database for PostgreSQL Flexible Serverと`hoscli_dev`データベース。
+- PostgreSQLのプライベートDNSゾーン。
+- RBACと開発者IP制限を設定したKey Vault。DB管理者パスワードはKey Vaultに保存します。
+
+Web AppのマネージドIDには、PostgreSQL管理者パスワードを読める権限を付けていません。アプリ接続を実装する前に、DB管理者とは別の最小権限ユーザーを作り、その資格情報だけをアプリへ渡す設計を追加してください。
+
+## デプロイ前に決めること
+
+- Azureサブスクリプションとリソースグループ
+- 配置リージョンと、PostgreSQL SKUの提供状況・料金
+- 全Azureで一意なWeb App名、PostgreSQLサーバー名、Key Vault名
+- 開発者の現在のIPv4アドレス（`/32`）
+- PostgreSQL管理者パスワードの安全な受け渡し方法
+
+App ServiceのVNet統合はBasic以上のプランが必要です。このテンプレートの既定値はB1とPostgreSQL `Standard_B1ms`ですが、デプロイ後は利用を止めてもリソースを削除するまで料金が発生します。リージョンと契約条件を確かめてから実行してください。[App Service VNet統合の要件](https://learn.microsoft.com/en-us/azure/app-service/overview-vnet-integration)
+
+Node.js 24は現在のApp Service Linuxランタイムで利用できます。テンプレートはランタイムを`NODE|24-lts`にしています。[App ServiceのNode.js設定](https://learn.microsoft.com/en-us/azure/app-service/configure-language-nodejs)
+
+PostgreSQLはVNet内だけで公開し、App ServiceからVNet経由で接続します。開発PCからDBへ直接接続するにはVPN等が別途必要です。DBマイグレーションを動かすデプロイ手順は、アプリのAzure接続実装と一緒に追加してください。[PostgreSQL Flexible Serverのプライベートネットワーク](https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-private)
+
+## 検証
+
+Microsoft Bicep CLIでコンパイルとlintを実行できます。
+
+```powershell
+bicep build infra/dev/main.bicep
+bicep lint infra/dev/main.bicep
+```
+
+`what-if`と実デプロイは、このブランチでは実行していません。特に実患者情報を開発環境へ投入しないでください。
