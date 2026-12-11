@@ -8,12 +8,12 @@ const {
 } = require("node:crypto");
 
 const scryptAsync = promisify(scrypt);
-const SCRYPT_N = 16_384;
+const SCRYPT_N = 131_072;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const KEY_LENGTH = 32;
 const SALT_LENGTH = 16;
-const MAX_MEMORY = 32 * 1024 * 1024;
+const MAX_MEMORY = 160 * 1024 * 1024;
 
 function encode(value) {
   return Buffer.from(value).toString("base64url");
