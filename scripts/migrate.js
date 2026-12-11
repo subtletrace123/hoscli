@@ -3,11 +3,14 @@ const { createPostgresPool } = require("../src/data/create-postgres-pool");
 const { runPostgresMigrations } = require("../src/data/run-postgres-migrations");
 
 async function runMigrationsCommand({
-  createPool = createPostgresPool,
+  createPool = (options) => createPostgresPool(options),
   runMigrations = runPostgresMigrations,
   migrationsDirectory = path.join(__dirname, "..", "migrations"),
+  environment = process.env,
 } = {}) {
-  const pool = createPool();
+  const pool = createPool({
+    connectionString: environment.DATABASE_MIGRATION_URL ?? environment.DATABASE_URL,
+  });
   try {
     return await runMigrations(pool, migrationsDirectory);
   } finally {
