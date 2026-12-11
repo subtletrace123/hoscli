@@ -1,6 +1,19 @@
-const { createHealthHttpServer } = require("./web/create-health-http-server");
+const { createAppHttpServer } = require("./web/create-app-http-server");
+const { createClinicLoginRuntime } = require("./web/create-clinic-login-runtime");
 
 const port = Number(process.env.PORT) || 8080;
-const server = createHealthHttpServer();
+const runtime = createClinicLoginRuntime();
+const server = createAppHttpServer({
+  clinicLoginHandler: runtime.clinicLoginHandler,
+});
 
 server.listen(port, "0.0.0.0");
+
+function shutdown() {
+  server.close(() => {
+    runtime.close().finally(() => process.exit(0));
+  });
+}
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

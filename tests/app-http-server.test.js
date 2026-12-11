@@ -1,0 +1,223 @@
+const assert = require("node:assert/strict");
+const { once } = require("node:events");
+const test = require("node:test");
+const { createAppHttpServer } = require("../src/web/create-app-http-server");
+const { createClinicLoginHandler } = require("../src/web/create-clinic-login-handler");
+const { LoginRestrictedError } = require("../src/auth/authentication-error");
+
+async function startServer(t, options) {
+  const server = createAppHttpServer(options);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+test("HTTP server routes health and clinic login and serializes the secure response", async (t) => {
+  let receivedRequest;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async (request) => {
+      receivedRequest = request;
+      return {
+        status: 200,
+        setCookie: "__Host-session=session-1; Path=/; Secure; HttpOnly; SameSite=Lax",
+        headers: { "X-Frame-Options": "DENY" },
+        body: { passwordChangeRequired: false },
+      };
+    },
+  });
+
+  const health = await fetch(`${baseUrl}/healthz`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok" });
+
+  const login = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "theme=dark", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ loginId: "clinic-a", password: "Correct1!" }),
+  });
+
+  assert.equal(login.status, 200);
+  assert.equal(login.headers.get("set-cookie"), "__Host-session=session-1; Path=/; Secure; HttpOnly; SameSite=Lax");
+  assert.equal(login.headers.get("x-frame-options"), "DENY");
+  assert.equal(login.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await login.json(), { passwordChangeRequired: false });
+  assert.deepEqual(receivedRequest.body, { loginId: "clinic-a", password: "Correct1!" });
+  assert.equal(receivedRequest.headers.cookie, "theme=dark");
+});
+
+test("HTTP server connects the clinic login handler and returns its secure session cookie", async (t) => {
+  const clinicLoginHandler = createClinicLoginHandler({
+    authenticate: async () => ({ id: "session-http", access: undefined }),
+  });
+  const baseUrl = await startServer(t, { clinicLoginHandler });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ loginId: "clinic-a", password: "Correct1!" }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("set-cookie"), "__Host-session=session-http; Path=/; Secure; HttpOnly; SameSite=Lax");
+  assert.deepEqual(await response.json(), { passwordChangeRequired: false });
+});
+
+test("HTTP server rejects unsupported methods, content types, and malformed JSON", async (t) => {
+  let calls = 0;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { calls += 1; return { status: 200, body: {} }; },
+  });
+
+  const method = await fetch(`${baseUrl}/api/clinic/login`);
+  const contentType = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "text/plain", origin: new URL(baseUrl).origin },
+    body: "login",
+  });
+  const malformed = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: "{",
+  });
+
+  assert.equal(method.status, 405);
+  assert.equal(method.headers.get("allow"), "POST");
+  assert.equal(contentType.status, 415);
+  assert.equal(malformed.status, 400);
+  assert.equal(calls, 0);
+});
+
+test("HTTP server hides unexpected authentication and database errors", async (t) => {
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { throw new Error("connection string leaked"); },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), {
+    error: { code: "INTERNAL_ERROR", message: "Internal server error" },
+  });
+});
+
+test("HTTP server preserves safe authentication status and rate-limit responses", async (t) => {
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async ({ body }) => {
+      const error = new Error(body.loginId === "blocked" ? "Login temporarily restricted" : "Authentication failed");
+      error.status = body.loginId === "blocked" ? 429 : 401;
+      error.code = body.loginId === "blocked" ? "LOGIN_RESTRICTED" : "INVALID_CREDENTIALS";
+      throw error;
+    },
+  });
+
+  for (const [loginId, expectedStatus, expectedCode] of [
+    ["wrong", 401, "INVALID_CREDENTIALS"],
+    ["blocked", 429, "LOGIN_RESTRICTED"],
+  ]) {
+    const response = await fetch(`${baseUrl}/api/clinic/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+      body: JSON.stringify({ loginId, password: "secret" }),
+    });
+    assert.equal(response.status, expectedStatus);
+    assert.equal((await response.json()).error.code, expectedCode);
+  }
+});
+
+test("LoginRestrictedError is returned as HTTP 429 without its retry timestamp", async (t) => {
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { throw new LoginRestrictedError(new Date("2026-12-11T02:05:00.000Z")); },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), {
+    error: { code: "LOGIN_RESTRICTED", message: "Login temporarily restricted" },
+  });
+});
+
+test("HTTP server limits the JSON body size", async (t) => {
+  let calls = 0;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { calls += 1; return { status: 200, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ value: "x".repeat(17 * 1024) }),
+  });
+
+  assert.equal(response.status, 413);
+  assert.equal(calls, 0);
+});
+
+test("HTTP server returns 404 for unknown paths", async (t) => {
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => ({ status: 200, body: {} }),
+  });
+
+  const response = await fetch(`${baseUrl}/unknown`);
+
+  assert.equal(response.status, 404);
+});
+
+test("HTTP server reports the login route unavailable until database configuration exists", async (t) => {
+  const baseUrl = await startServer(t, { clinicLoginHandler: null });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Login is unavailable" },
+  });
+});
+
+test("HTTP server rejects cross-origin clinic login requests", async (t) => {
+  let calls = 0;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { calls += 1; return { status: 200, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: "https://attacker.example",
+    },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(calls, 0);
+});
+
+test("HTTP server rejects clinic login requests without an Origin header", async (t) => {
+  let calls = 0;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: async () => { calls += 1; return { status: 200, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(calls, 0);
+});
