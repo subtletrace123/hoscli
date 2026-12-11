@@ -11,7 +11,10 @@ const databaseUrl = process.env.TEST_DATABASE_RLS_URL;
 test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
   skip: !databaseUrl,
 }, async () => {
-  const pool = createPostgresPool({ connectionString: databaseUrl, sslMode: "require" });
+  const pool = createPostgresPool({
+    connectionString: databaseUrl,
+    sslMode: process.env.PGSSLMODE ?? "require",
+  });
   const client = await pool.connect();
 
   try {
