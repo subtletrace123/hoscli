@@ -64,9 +64,12 @@ test("reservation repository rolls back and releases the client after a scoped q
 });
 
 test("reservation and counter tables enforce clinic context with forced row-level security", async () => {
-  const migration = await readFile("migrations/0004_clinic_row_level_security.sql", "utf8");
+  const migration = [
+    await readFile("migrations/0004_clinic_row_level_security.sql", "utf8"),
+    await readFile("migrations/0005_reservation_event_row_level_security.sql", "utf8"),
+  ].join("\n");
 
-  for (const table of ["reservations", "clinic_reservation_counters"]) {
+  for (const table of ["reservations", "clinic_reservation_counters", "reservation_events"]) {
     assert.match(migration, new RegExp(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`, "i"));
     assert.match(migration, new RegExp(`ALTER TABLE ${table} FORCE ROW LEVEL SECURITY`, "i"));
     assert.match(migration, new RegExp(`CREATE POLICY ${table}_clinic_isolation[\\s\\S]*?ON ${table}[\\s\\S]*?TO hoscli_app`, "i"));

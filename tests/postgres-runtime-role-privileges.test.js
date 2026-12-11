@@ -3,7 +3,10 @@ const { readFile } = require("node:fs/promises");
 const test = require("node:test");
 
 test("runtime database role receives only the CRUD privileges required by repositories", async () => {
-  const migration = await readFile("migrations/0003_runtime_role_privileges.sql", "utf8");
+  const migration = [
+    await readFile("migrations/0003_runtime_role_privileges.sql", "utf8"),
+    await readFile("migrations/0005_reservation_event_row_level_security.sql", "utf8"),
+  ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
   assert.match(migration, /GRANT USAGE ON SCHEMA public TO hoscli_app/i);
@@ -16,5 +19,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON clinic_reservation_counters TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON login_failure_states TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT ON audit_logs TO hoscli_app/i);
+  assert.match(migration, /GRANT INSERT ON reservation_events TO hoscli_app/i);
+  assert.doesNotMatch(migration, /GRANT\s+(?:SELECT|UPDATE|DELETE|ALL\s+PRIVILEGES)[^;]*ON reservation_events/i);
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+CREATE/i);
 });

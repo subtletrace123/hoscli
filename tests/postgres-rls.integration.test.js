@@ -33,6 +33,11 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
        VALUES ($1, $2, 'RLS-A', 'Synthetic Patient A', '1980-01-01', 'test', '2027-01-01', '09:00')`,
       [reservationA, clinicA],
     );
+    await client.query(
+      `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, previous_values, new_values)
+       VALUES ($1, $2, 'created', 'clinic', NULL, '{"status":"confirmed"}')`,
+      [reservationA, clinicA],
+    );
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
     await client.query(
       `INSERT INTO reservations (id, clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
@@ -43,6 +48,14 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
 
     const withoutContext = await client.query("SELECT id FROM reservations");
     assert.deepEqual(withoutContext.rows, []);
+    await assert.rejects(
+      client.query(
+        `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role)
+         VALUES ($1, $2, 'updated', 'clinic')`,
+        [reservationA, clinicA],
+      ),
+      { code: "42501" },
+    );
 
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
     const visible = await client.query("SELECT id FROM reservations");
@@ -65,6 +78,15 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
         `INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
          VALUES ($1, 'RLS-CROSS', 'Synthetic Patient C', '1980-01-01', 'test', '2027-01-01', '09:00')`,
         [clinicB],
+      ),
+      { code: "42501" },
+    );
+
+    await assert.rejects(
+      client.query(
+        `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role)
+         VALUES ($1, $2, 'created', 'clinic')`,
+        [reservationB, clinicB],
       ),
       { code: "42501" },
     );
