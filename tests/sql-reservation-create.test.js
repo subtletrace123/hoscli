@@ -2,16 +2,17 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 
 const { createSqlReservationRepository } = require("../src/data/create-sql-reservation-repository");
+const { createQueryPool } = require("./helpers/create-query-pool");
 
 test("reservation insert atomically allocates a clinic number and persists fields", async () => {
   const calls = [];
   const created = { id: "reservation-1", clinicId: "clinic-1" };
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query(sql, parameters) {
       calls.push({ sql, parameters });
       return { rows: [created] };
     },
-  });
+  }));
   const reservation = {
     reservationNumber: "CLIENT-CHOSEN",
     patientName: "Yamada Hanako",

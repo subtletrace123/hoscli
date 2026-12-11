@@ -4,16 +4,17 @@ const test = require("node:test");
 const {
   createSqlReservationRepository,
 } = require("../src/data/create-sql-reservation-repository");
+const { createQueryPool } = require("./helpers/create-query-pool");
 
 test("予約一覧SQLは医院IDをプレースホルダーで絞り込む", async () => {
   const calls = [];
   const rows = [{ id: "reservation-1", clinicId: "clinic-1" }];
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query(sql, parameters) {
       calls.push({ sql, parameters });
       return { rows };
     },
-  });
+  }));
 
   const result = await repository.list("clinic-1");
 
@@ -26,12 +27,12 @@ test("予約一覧SQLは医院IDをプレースホルダーで絞り込む", asy
 test("予約取得SQLは予約IDと医院IDをプレースホルダーで絞り込む", async () => {
   const calls = [];
   const row = { id: "reservation-1", clinicId: "clinic-1" };
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query(sql, parameters) {
       calls.push({ sql, parameters });
       return { rows: [row] };
     },
-  });
+  }));
 
   const result = await repository.findById("reservation-1", "clinic-1");
 
@@ -45,11 +46,11 @@ test("予約取得SQLは予約IDと医院IDをプレースホルダーで絞り�
 });
 
 test("医院条件に一致する予約がなければnullを返す", async () => {
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query() {
       return { rows: [] };
     },
-  });
+  }));
 
   assert.equal(
     await repository.findById("reservation-from-another-clinic", "clinic-1"),
@@ -60,12 +61,12 @@ test("医院条件に一致する予約がなければnullを返す", async () =
 test("予約更新SQLは予約IDと医院IDの両条件で更新する", async () => {
   const calls = [];
   const updated = { id: "reservation-1", clinicId: "clinic-1", status: "cancelled" };
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query(sql, parameters) {
       calls.push({ sql, parameters });
       return { rows: [updated] };
     },
-  });
+  }));
 
   const result = await repository.update(
     "reservation-1",
@@ -83,11 +84,11 @@ test("予約更新SQLは予約IDと医院IDの両条件で更新する", async (
 });
 
 test("医院条件に一致しない予約更新はnullを返す", async () => {
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query() {
       return { rows: [] };
     },
-  });
+  }));
 
   assert.equal(
     await repository.update(
@@ -101,12 +102,12 @@ test("医院条件に一致しない予約更新はnullを返す", async () => {
 
 test("他院予約IDの更新結果は0件として扱う", async () => {
   let updateResult;
-  const repository = createSqlReservationRepository({
+  const repository = createSqlReservationRepository(createQueryPool({
     async query() {
       updateResult = { rows: [], rowCount: 0 };
       return updateResult;
     },
-  });
+  }));
 
   const result = await repository.update(
     "reservation-from-another-clinic",
