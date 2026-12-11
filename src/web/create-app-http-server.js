@@ -109,11 +109,26 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
 
     const isClinicLogin = pathname === "/api/clinic/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
-    if (!isClinicLogin && !isClinicReservations) {
+    const reservationItemPath = pathname.match(/^\/api\/clinic\/reservations\/([^/]+)$/);
+    let reservationId;
+    if (reservationItemPath) {
+      try {
+        reservationId = decodeURIComponent(reservationItemPath[1]);
+      } catch {
+        writeError(response, createHttpError(400, "INVALID_URL", "Invalid request URL"));
+        return;
+      }
+    }
+    const isClinicReservationItem = Boolean(reservationItemPath);
+    if (!isClinicLogin && !isClinicReservations && !isClinicReservationItem) {
       writeJson(response, 404, { error: { code: "NOT_FOUND", message: "Not Found" } });
       return;
     }
-    const allowedMethods = isClinicLogin ? ["POST"] : ["GET", "POST"];
+    const allowedMethods = isClinicLogin
+      ? ["POST"]
+      : isClinicReservationItem
+        ? ["GET", "PATCH"]
+        : ["GET", "POST"];
     if (!allowedMethods.includes(request.method)) {
       response.setHeader("allow", allowedMethods.join(", "));
       writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
@@ -137,6 +152,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         query: Object.fromEntries(requestUrl.searchParams.entries()),
         headers: request.headers,
         body,
+        reservationId,
       });
       const headers = { ...result.headers };
       if (result.setCookie) headers["set-cookie"] = result.setCookie;

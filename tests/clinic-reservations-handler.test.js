@@ -83,3 +83,123 @@ test("clinic reservation API rejects unsupported methods", async () => {
     (error) => error.status === 405 && error.code === "METHOD_NOT_ALLOWED",
   );
 });
+
+test("clinic reservation API fetches an item only through the session clinic", async () => {
+  const calls = [];
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const reservation = { id: reservationId, clinicId: "clinic-1" };
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById(...args) { calls.push(args); return reservation; },
+    },
+  });
+
+  const response = await handler({
+    method: "GET",
+    reservationId,
+    session: { role: "clinic", clinicId: "clinic-1" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservation } });
+  assert.deepEqual(calls, [[reservationId, "clinic-1"]]);
+});
+
+test("clinic reservation API hides another clinic's item as not found", async () => {
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById(...args) { assert.deepEqual(args, ["7e4491ae-29f3-4ca2-bba8-0d723cad40c8", "clinic-1"]); return null; },
+    },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "GET",
+      reservationId: "7e4491ae-29f3-4ca2-bba8-0d723cad40c8",
+      session: { role: "clinic", clinicId: "clinic-1" },
+    }),
+    (error) => error.status === 404 && error.code === "NOT_FOUND",
+  );
+});
+
+test("clinic reservation API queries canonical PostgreSQL UUIDs without assuming a UUID version", async () => {
+  let queried = false;
+  const reservationId = "00000000-0000-0000-0000-000000000000";
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById(id, clinicId) {
+        queried = id === reservationId && clinicId === "clinic-1";
+        return null;
+      },
+    },
+  });
+
+  await assert.rejects(
+    handler({ method: "GET", reservationId, session: { role: "clinic", clinicId: "clinic-1" } }),
+    (error) => error.status === 404,
+  );
+  assert.equal(queried, true);
+});
+
+test("clinic reservation API patches only status and uses the session clinic", async () => {
+  const reservationId = "2b79e8c1-36b6-4612-903d-b1c9f5f4c014";
+  const calls = [];
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById(...args) { calls.push(["find", ...args]); return { id: reservationId, clinicId: "clinic-1" }; },
+      async update(...args) { calls.push(["update", ...args]); return { id: reservationId, clinicId: "clinic-1", status: "cancelled" }; },
+    },
+  });
+
+  const response = await handler({
+    method: "PATCH",
+    reservationId,
+    session: { role: "clinic", clinicId: "clinic-1" },
+    body: { status: "cancelled", clinicId: "clinic-2", patientName: "forged" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservation: { id: reservationId, clinicId: "clinic-1", status: "cancelled" } } });
+  assert.deepEqual(calls, [
+    ["find", reservationId, "clinic-1"],
+    ["update", reservationId, { status: "cancelled" }, "clinic-1"],
+  ]);
+});
+
+test("clinic reservation API rejects invalid status before repository access", async () => {
+  let called = false;
+  const handler = createClinicReservationsHandler({
+    repository: { async findById() { called = true; return null; } },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "PATCH",
+      reservationId: "fbded214-cd42-45f7-95b1-0fb11b4d82af",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: { status: "deleted" },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION_STATUS",
+  );
+  assert.equal(called, false);
+});
+
+test("clinic reservation API does not update an item hidden by clinic scope", async () => {
+  let updateCalled = false;
+  const reservationId = "a28d2b5d-6ccd-413b-a5a7-d083667e4716";
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById() { return null; },
+      async update() { updateCalled = true; },
+    },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "PATCH",
+      reservationId,
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: { status: "cancelled" },
+    }),
+    (error) => error.status === 404 && error.code === "NOT_FOUND",
+  );
+  assert.equal(updateCalled, false);
+});
