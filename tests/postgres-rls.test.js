@@ -1,0 +1,73 @@
+const assert = require("node:assert/strict");
+const { readFile } = require("node:fs/promises");
+const test = require("node:test");
+
+const {
+  createSqlReservationRepository,
+} = require("../src/data/create-sql-reservation-repository");
+
+function createPool({ failOn } = {}) {
+  const calls = [];
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (sql === failOn) throw new Error("query failed");
+      return { rows: [{ id: "reservation-1", clinic_id: "clinic-1" }] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); },
+  };
+  return { calls, pool: { async connect() { return client; } } };
+}
+
+test("every reservation operation sets the clinic RLS context transaction-locally", async (t) => {
+  const reservation = {
+    patientName: "Synthetic Patient",
+    birthDate: "1980-01-01",
+    referralCategory: "test",
+    visitDate: "2027-01-01",
+    visitTime: "09:00",
+  };
+  const operations = [
+    ["create", (repository) => repository.create(reservation, "clinic-1"), /INSERT INTO reservations/i],
+    ["list", (repository) => repository.list("clinic-1"), /SELECT \* FROM reservations/i],
+    ["findById", (repository) => repository.findById("reservation-1", "clinic-1"), /SELECT \* FROM reservations/i],
+    ["update", (repository) => repository.update("reservation-1", { status: "cancelled" }, "clinic-1"), /UPDATE reservations/i],
+  ];
+
+  for (const [name, operation, queryPattern] of operations) {
+    await t.test(name, async () => {
+      const { calls, pool } = createPool();
+      const repository = createSqlReservationRepository(pool);
+
+      await operation(repository);
+
+      assert.equal(calls[0].sql, "BEGIN");
+      assert.equal(calls[1].sql, "SELECT set_config('app.clinic_id', $1, true)");
+      assert.deepEqual(calls[1].parameters, ["clinic-1"]);
+      assert.match(calls[2].sql, queryPattern);
+      assert.equal(calls[3].sql, "COMMIT");
+      assert.equal(calls[4].sql, "RELEASE");
+    });
+  }
+});
+
+test("reservation repository rolls back and releases the client after a scoped query fails", async () => {
+  const { calls, pool } = createPool({ failOn: "SELECT * FROM reservations WHERE clinic_id = $1" });
+  const repository = createSqlReservationRepository(pool);
+
+  await assert.rejects(repository.list("clinic-1"), /query failed/);
+
+  assert.equal(calls.at(-2).sql, "ROLLBACK");
+  assert.equal(calls.at(-1).sql, "RELEASE");
+});
+
+test("reservation and counter tables enforce clinic context with forced row-level security", async () => {
+  const migration = await readFile("migrations/0004_clinic_row_level_security.sql", "utf8");
+
+  for (const table of ["reservations", "clinic_reservation_counters"]) {
+    assert.match(migration, new RegExp(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`, "i"));
+    assert.match(migration, new RegExp(`ALTER TABLE ${table} FORCE ROW LEVEL SECURITY`, "i"));
+    assert.match(migration, new RegExp(`CREATE POLICY ${table}_clinic_isolation[\\s\\S]*?ON ${table}[\\s\\S]*?TO hoscli_app`, "i"));
+    assert.match(migration, new RegExp(`clinic_id = NULLIF\\(current_setting\\('app\\.clinic_id', true\\), ''\\)::uuid`, "i"));
+  }
+});

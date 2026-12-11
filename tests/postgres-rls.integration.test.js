@@ -1,0 +1,68 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const path = require("node:path");
+const test = require("node:test");
+
+const { createPostgresPool } = require("../src/data/create-postgres-pool");
+const { runPostgresMigrations } = require("../src/data/run-postgres-migrations");
+
+const databaseUrl = process.env.TEST_DATABASE_RLS_URL;
+
+test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
+  skip: !databaseUrl,
+}, async () => {
+  const pool = createPostgresPool({ connectionString: databaseUrl, sslMode: "require" });
+  const client = await pool.connect();
+
+  try {
+    await runPostgresMigrations(pool, path.join(__dirname, "..", "migrations"));
+    const clinicA = randomUUID();
+    const clinicB = randomUUID();
+    const reservationA = randomUUID();
+    const reservationB = randomUUID();
+
+    await client.query("BEGIN");
+    await client.query("INSERT INTO clinics (id, name) VALUES ($1, 'RLS test A'), ($2, 'RLS test B')", [clinicA, clinicB]);
+    await client.query("SET LOCAL ROLE hoscli_app");
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
+    await client.query(
+      `INSERT INTO reservations (id, clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
+       VALUES ($1, $2, 'RLS-A', 'Synthetic Patient A', '1980-01-01', 'test', '2027-01-01', '09:00')`,
+      [reservationA, clinicA],
+    );
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
+    await client.query(
+      `INSERT INTO reservations (id, clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
+       VALUES ($1, $2, 'RLS-B', 'Synthetic Patient B', '1980-01-01', 'test', '2027-01-01', '09:00')`,
+      [reservationB, clinicB],
+    );
+    await client.query("RESET app.clinic_id");
+
+    const withoutContext = await client.query("SELECT id FROM reservations");
+    assert.deepEqual(withoutContext.rows, []);
+
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
+    const visible = await client.query("SELECT id FROM reservations");
+    assert.deepEqual(visible.rows.map(({ id }) => id), [reservationA]);
+
+    const crossClinicUpdate = await client.query(
+      "UPDATE reservations SET status = 'cancelled' WHERE id = $1 RETURNING id",
+      [reservationB],
+    );
+    assert.deepEqual(crossClinicUpdate.rows, []);
+
+    await assert.rejects(
+      client.query(
+        `INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
+         VALUES ($1, 'RLS-CROSS', 'Synthetic Patient C', '1980-01-01', 'test', '2027-01-01', '09:00')`,
+        [clinicB],
+      ),
+      { code: "42501" },
+    );
+  } finally {
+    try { await client.query("ROLLBACK"); } finally {
+      client.release();
+      await pool.end();
+    }
+  }
+});
