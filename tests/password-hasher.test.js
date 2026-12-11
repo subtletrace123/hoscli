@@ -10,7 +10,7 @@ test("password hasher stores a salted scrypt hash and verifies it", async () => 
 
   const encoded = await passwordHasher.hash("Correct1!");
 
-  assert.match(encoded, /^scrypt\$\d+\$\d+\$\d+\$[^$]+\$[^$]+$/);
+  assert.match(encoded, /^scrypt\$131072\$8\$1\$[^$]+\$[^$]+$/);
   assert.equal(await passwordHasher.verify("Correct1!", encoded), true);
   assert.equal(await passwordHasher.verify("Wrong1!", encoded), false);
 });
