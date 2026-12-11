@@ -1,0 +1,38 @@
+const assert = require("node:assert/strict");
+const { readFile } = require("node:fs/promises");
+const test = require("node:test");
+
+const bicepPath = "infra/dev/main.bicep";
+
+test("Azure development Bicep keeps PostgreSQL private and app ingress restricted", async () => {
+  const bicep = await readFile(bicepPath, "utf8");
+
+  assert.match(bicep, /Microsoft\.DBforPostgreSQL\/flexibleServers@/);
+  assert.match(bicep, /Microsoft\.KeyVault\/vaults@/);
+  assert.match(bicep, /Microsoft\.KeyVault\/vaults\/secrets@/);
+  assert.match(bicep, /publicNetworkAccess:\s*'Disabled'/);
+  assert.match(bicep, /privateDnsZoneArmResourceId:\s*privateDnsZone\.id/);
+  assert.match(bicep, /Microsoft\.DBforPostgreSQL\/flexibleServers/);
+  assert.match(bicep, /Microsoft\.Web\/sites@/);
+  assert.match(bicep, /httpsOnly:\s*true/);
+  assert.match(bicep, /minTlsVersion:\s*'1\.2'/);
+  assert.match(bicep, /ftpsState:\s*'Disabled'/);
+  assert.match(bicep, /ipSecurityRestrictionsDefaultAction:\s*'Deny'/);
+  assert.match(bicep, /ipAddress:\s*developerIpCidr/);
+  assert.match(bicep, /virtualNetworkSubnetId:\s*appIntegrationSubnet\.id/);
+});
+
+test("Azure development Bicep protects bootstrap credentials and runs supported Node.js", async () => {
+  const bicep = await readFile(bicepPath, "utf8");
+
+  assert.match(bicep, /@secure\(\)[\s\S]*?param postgresAdminPassword string/);
+  assert.match(bicep, /NODE\|24-lts/);
+  assert.match(bicep, /use32BitWorkerProcess:\s*false/);
+  assert.doesNotMatch(bicep, /output\s+\w*(?:password|secret|connectionString)/i);
+});
+
+test("README links to the Azure development infrastructure guide", async () => {
+  const readme = await readFile("README.md", "utf8");
+
+  assert.match(readme, /\[Azure development infrastructure\]\(\.\/infra\/dev\/README\.md\)/);
+});
