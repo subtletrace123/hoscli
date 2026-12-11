@@ -23,6 +23,22 @@ test("migration command creates a pool, runs migrations, and closes the pool", a
   assert.match(calls[1][2], /migrations$/);
 });
 
+test("migration command prefers its dedicated database URL over the runtime URL", async () => {
+  let poolOptions;
+  const pool = { async end() {} };
+
+  await runMigrationsCommand({
+    environment: {
+      DATABASE_URL: "postgres://runtime-role/db",
+      DATABASE_MIGRATION_URL: "postgres://migration-role/db",
+    },
+    createPool(options) { poolOptions = options; return pool; },
+    async runMigrations() { return []; },
+  });
+
+  assert.equal(poolOptions.connectionString, "postgres://migration-role/db");
+});
+
 test("migration command closes the pool when a migration fails", async () => {
   let closed = false;
   await assert.rejects(
