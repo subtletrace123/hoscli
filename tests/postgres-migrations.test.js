@@ -42,12 +42,14 @@ test("applies pending migrations in filename order and records each commit", asy
 
     assert.deepEqual(applied, ["0001_first.sql", "0002_second.sql"]);
     const sql = calls.map((call) => call.sql);
+    assert.equal(sql[0], "SELECT pg_advisory_lock(1213427283, 1)");
     assert.ok(sql.indexOf("CREATE TABLE first_table (id integer);") < sql.indexOf("CREATE TABLE second_table (id integer);"));
     assert.equal(sql.filter((statement) => statement === "COMMIT").length, 2);
     assert.deepEqual(calls.filter((call) => /INSERT INTO schema_migrations/i.test(call.sql)).map((call) => call.parameters), [
       ["0001_first.sql"],
       ["0002_second.sql"],
     ]);
+    assert.equal(sql.at(-2), "SELECT pg_advisory_unlock(1213427283, 1)");
     assert.equal(sql.at(-1), "RELEASE");
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -82,6 +84,7 @@ test("rolls back a failed migration and always releases the client", async () =>
   try {
     await assert.rejects(runPostgresMigrations({ async connect() { return client; } }, directory), /migration failed/);
     assert.equal(calls.includes("ROLLBACK"), true);
+    assert.equal(calls.at(-2), "SELECT pg_advisory_unlock(1213427283, 1)");
     assert.equal(calls.at(-1), "RELEASE");
   } finally {
     await rm(directory, { recursive: true, force: true });

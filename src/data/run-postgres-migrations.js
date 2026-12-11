@@ -1,11 +1,18 @@
 const { readFile, readdir } = require("node:fs/promises");
 const path = require("node:path");
 
+const MIGRATION_LOCK_NAMESPACE = 1213427283;
+const MIGRATION_LOCK_ID = 1;
+
 async function runPostgresMigrations(pool, migrationDirectory) {
   const client = await pool.connect();
   const applied = [];
+  let lockAcquired = false;
 
   try {
+    await client.query(`SELECT pg_advisory_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`);
+    lockAcquired = true;
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version text PRIMARY KEY,
@@ -42,7 +49,13 @@ async function runPostgresMigrations(pool, migrationDirectory) {
 
     return applied;
   } finally {
-    client.release();
+    try {
+      if (lockAcquired) {
+        await client.query(`SELECT pg_advisory_unlock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID})`);
+      }
+    } finally {
+      client.release();
+    }
   }
 }
 
