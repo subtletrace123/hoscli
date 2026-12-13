@@ -15,7 +15,7 @@ test("clinic reservation API lists only with the session clinic ID", async () =>
 
   const response = await handler({
     method: "GET",
-    session: { role: "clinic", clinicId: "clinic-1" },
+    session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
     clinicId: "clinic-2",
     query: { limit: "20", offset: "40" },
   });
@@ -37,13 +37,13 @@ test("clinic reservation API creates a reservation for the session clinic", asyn
 
   const response = await handler({
     method: "POST",
-    session: { role: "clinic", clinicId: "clinic-1" },
+    session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
     clinicId: "clinic-2",
     body,
   });
 
   assert.deepEqual(response, { status: 201, body: { reservation } });
-  assert.deepEqual(calls, [[{ patientName: body.patientName, birthDate: body.birthDate }, "clinic-1"]]);
+  assert.deepEqual(calls, [[{ patientName: body.patientName, birthDate: body.birthDate }, "clinic-1", { role: "clinic", accountId: "account-1" }]]);
 });
 
 test("clinic reservation API rejects oversized or invalid list pagination before database access", async () => {
@@ -97,7 +97,7 @@ test("clinic reservation API fetches an item only through the session clinic", a
   const response = await handler({
     method: "GET",
     reservationId,
-    session: { role: "clinic", clinicId: "clinic-1" },
+    session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
   });
 
   assert.deepEqual(response, { status: 200, body: { reservation } });
@@ -153,14 +153,14 @@ test("clinic reservation API patches only status and uses the session clinic", a
   const response = await handler({
     method: "PATCH",
     reservationId,
-    session: { role: "clinic", clinicId: "clinic-1" },
+    session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
     body: { status: "cancelled", clinicId: "clinic-2", patientName: "forged" },
   });
 
   assert.deepEqual(response, { status: 200, body: { reservation: { id: reservationId, clinicId: "clinic-1", status: "cancelled" } } });
   assert.deepEqual(calls, [
     ["find", reservationId, "clinic-1"],
-    ["update", reservationId, { status: "cancelled" }, "clinic-1"],
+    ["update", reservationId, { status: "cancelled" }, "clinic-1", { role: "clinic", accountId: "account-1" }],
   ]);
 });
 

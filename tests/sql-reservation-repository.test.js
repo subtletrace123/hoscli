@@ -75,12 +75,12 @@ test("予約更新SQLは予約IDと医院IDの両条件で更新する", async (
   );
 
   assert.equal(result, updated);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.filter(({ sql }) => /UPDATE reservations/i.test(sql)).length, 1);
   assert.match(
-    calls[0].sql,
+    calls.find(({ sql }) => /UPDATE reservations/i.test(sql)).sql,
     /WHERE\s+id\s*=\s*\$2\s+AND\s+clinic_id\s*=\s*\$3/i,
   );
-  assert.deepEqual(calls[0].parameters, ["cancelled", "reservation-1", "clinic-1"]);
+  assert.deepEqual(calls.find(({ sql }) => /UPDATE reservations/i.test(sql)).parameters, ["cancelled", "reservation-1", "clinic-1"]);
 });
 
 test("医院条件に一致しない予約更新はnullを返す", async () => {

@@ -6,7 +6,7 @@ const {
   updateClinicReservation,
 } = require("../src/data/clinic-reservation-access");
 
-const SESSION = { role: "clinic", clinicId: "clinic-1" };
+const SESSION = { accountId: "account-1", role: "clinic", clinicId: "clinic-1" };
 
 test("医院セッションで他院の予約IDを指定した取得は拒否する", async () => {
   await assert.rejects(
@@ -56,7 +56,7 @@ test("医院セッションで自院の予約を取得・更新できる", async
     await updateClinicReservation(SESSION, "reservation-1", { status: "changed" }, repository),
     { ...reservation, status: "changed" },
   );
-  assert.deepEqual(updateArgs, ["reservation-1", { status: "changed" }, "clinic-1"]);
+  assert.deepEqual(updateArgs, ["reservation-1", { status: "changed" }, "clinic-1", { role: "clinic", accountId: "account-1" }]);
   assert.equal(findClinicId, "clinic-1");
 });
 
