@@ -7,11 +7,28 @@ const {
 const { queryOne } = require("./query-one");
 const { withClinicRlsScope } = require("./with-clinic-rls-scope");
 
+async function insertReservationEvent(client, {
+  reservationId,
+  clinicId,
+  eventType,
+  actor = {},
+  previousValues = null,
+  newValues,
+}) {
+  await client.query(
+    `INSERT INTO reservation_events
+      (reservation_id, clinic_id, event_type, changed_by_role, changed_by_account_id, previous_values, new_values)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+    [reservationId, clinicId, eventType, actor.role ?? "clinic", actor.accountId ?? null,
+      previousValues === null ? null : JSON.stringify(previousValues), JSON.stringify(newValues)],
+  );
+}
+
 function createSqlReservationRepository(db) {
   return {
-    async create(reservation, clinicId) {
-      return withClinicRlsScope(db, clinicId, (client) =>
-        queryOne(client, CREATE_RESERVATION_QUERY, [
+    async create(reservation, clinicId, actor = {}) {
+      return withClinicRlsScope(db, clinicId, async (client) => {
+        const created = await queryOne(client, CREATE_RESERVATION_QUERY, [
           clinicId,
           reservation.patientName,
           reservation.birthDate,
@@ -19,8 +36,16 @@ function createSqlReservationRepository(db) {
           reservation.referralCategory,
           reservation.visitDate,
           reservation.visitTime,
-        ]),
-      );
+        ]);
+        await insertReservationEvent(client, {
+          reservationId: created.id,
+          clinicId,
+          eventType: "created",
+          actor,
+          newValues: { status: created.status },
+        });
+        return created;
+      });
     },
     async list(clinicId, pagination = {}) {
       const limit = pagination.limit ?? 100;
@@ -38,14 +63,25 @@ function createSqlReservationRepository(db) {
         ]),
       );
     },
-    async update(reservationId, changes, clinicId) {
-      return withClinicRlsScope(db, clinicId, (client) =>
-        queryOne(client, UPDATE_RESERVATION_STATUS_QUERY, [
+    async update(reservationId, changes, clinicId, actor = {}) {
+      return withClinicRlsScope(db, clinicId, async (client) => {
+        const previous = await queryOne(client, `${RESERVATION_BY_ID_AND_CLINIC_QUERY} FOR UPDATE`, [reservationId, clinicId]);
+        if (!previous) return null;
+        const updated = await queryOne(client, UPDATE_RESERVATION_STATUS_QUERY, [
           changes.status,
           reservationId,
           clinicId,
-        ]),
-      );
+        ]);
+        await insertReservationEvent(client, {
+          reservationId,
+          clinicId,
+          eventType: changes.status === "cancelled" ? "cancelled" : "updated",
+          actor,
+          previousValues: { status: previous.status },
+          newValues: { status: updated.status },
+        });
+        return updated;
+      });
     },
   };
 }

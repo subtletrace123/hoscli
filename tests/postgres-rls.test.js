@@ -33,7 +33,7 @@ test("every reservation operation sets the clinic RLS context transaction-locall
     ["create", (repository) => repository.create(reservation, "clinic-1"), /INSERT INTO reservations/i],
     ["list", (repository) => repository.list("clinic-1"), /SELECT \* FROM reservations/i],
     ["findById", (repository) => repository.findById("reservation-1", "clinic-1"), /SELECT \* FROM reservations/i],
-    ["update", (repository) => repository.update("reservation-1", { status: "cancelled" }, "clinic-1"), /UPDATE reservations/i],
+    ["update", (repository) => repository.update("reservation-1", { status: "cancelled" }, "clinic-1"), /SELECT \* FROM reservations/i],
   ];
 
   for (const [name, operation, queryPattern] of operations) {
@@ -47,8 +47,9 @@ test("every reservation operation sets the clinic RLS context transaction-locall
       assert.equal(calls[1].sql, "SELECT set_config('app.clinic_id', $1, true)");
       assert.deepEqual(calls[1].parameters, ["clinic-1"]);
       assert.match(calls[2].sql, queryPattern);
-      assert.equal(calls[3].sql, "COMMIT");
-      assert.equal(calls[4].sql, "RELEASE");
+      if (name === "update") assert.ok(calls.some(({ sql }) => /UPDATE reservations/i.test(sql)));
+      assert.equal(calls.at(-2).sql, "COMMIT");
+      assert.equal(calls.at(-1).sql, "RELEASE");
     });
   }
 });

@@ -77,6 +77,7 @@ function createClinicReservationsHandler({ repository }) {
           request.reservationId,
           { status },
           repository,
+          { role: session.role, accountId: session.accountId },
         );
         if (reservation === null) throw reservationNotFound();
         return { status: 200, body: { reservation } };
@@ -102,7 +103,7 @@ function createClinicReservationsHandler({ repository }) {
       }
       return {
         status: 201,
-        body: { reservation: await repository.create(reservation, session.clinicId) },
+        body: { reservation: await repository.create(reservation, session.clinicId, { role: session.role, accountId: session.accountId }) },
       };
     }
 
