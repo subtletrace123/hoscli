@@ -27,7 +27,10 @@ test("clinic reservation API lists only with the session clinic ID", async () =>
 test("clinic reservation API creates a reservation for the session clinic", async () => {
   const calls = [];
   const reservation = { id: "reservation-1", clinicId: "clinic-1" };
-  const body = { patientName: "Synthetic Patient", birthDate: "1980-01-02", clinicId: "clinic-2" };
+  const body = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+    visitDate: "2027-01-15", visitTime: "09:30", clinicId: "clinic-2",
+  };
   const handler = createClinicReservationsHandler({
     repository: {
       async list() { return []; },
@@ -43,7 +46,32 @@ test("clinic reservation API creates a reservation for the session clinic", asyn
   });
 
   assert.deepEqual(response, { status: 201, body: { reservation } });
-  assert.deepEqual(calls, [[{ patientName: body.patientName, birthDate: body.birthDate }, "clinic-1", { role: "clinic", accountId: "account-1" }]]);
+  assert.deepEqual(calls, [[{
+    patientName: body.patientName, birthDate: body.birthDate, referralCategory: body.referralCategory,
+    visitDate: body.visitDate, visitTime: body.visitTime,
+  }, "clinic-1", { role: "clinic", accountId: "account-1" }]]);
+});
+
+test("clinic reservation API rejects missing or malformed reservation fields before database access", async (t) => {
+  const valid = { patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃", visitDate: "2027-01-15", visitTime: "09:30" };
+  const cases = [
+    ["missing name", { ...valid, patientName: " " }],
+    ["impossible birth date", { ...valid, birthDate: "1980-02-30" }],
+    ["unknown category", { ...valid, referralCategory: "unknown" }],
+    ["impossible visit date", { ...valid, visitDate: "2027-02-30" }],
+    ["invalid time range", { ...valid, visitTime: "24:00" }],
+    ["phone must be text when supplied", { ...valid, phoneNumber: 123 }],
+    ["malformed time", { ...valid, visitTime: "9:30" }],
+  ];
+  for (const [name, body] of cases) await t.test(name, async () => {
+    let called = false;
+    const handler = createClinicReservationsHandler({ repository: { async create() { called = true; } } });
+    await assert.rejects(
+      handler({ method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body }),
+      (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+    );
+    assert.equal(called, false);
+  });
 });
 
 test("clinic reservation API rejects oversized or invalid list pagination before database access", async () => {
