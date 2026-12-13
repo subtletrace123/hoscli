@@ -77,3 +77,10 @@ test("reservation and counter tables enforce clinic context with forced row-leve
     assert.match(migration, new RegExp(`clinic_id = NULLIF\\(current_setting\\('app\\.clinic_id', true\\), ''\\)::uuid`, "i"));
   }
 });
+
+test("calendar exceptions enforce forced row-level security for global read-only access", async () => {
+  const migration = await readFile("migrations/0006_calendar_exceptions.sql", "utf8");
+  assert.match(migration, /ALTER TABLE calendar_exceptions ENABLE ROW LEVEL SECURITY/i);
+  assert.doesNotMatch(migration, /ALTER TABLE calendar_exceptions FORCE ROW LEVEL SECURITY/i);
+  assert.match(migration, /CREATE POLICY calendar_exceptions_read_only[\s\S]*FOR SELECT TO hoscli_app[\s\S]*USING \(true\)/i);
+});

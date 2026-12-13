@@ -7,6 +7,13 @@ erDiagram
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "history"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
 
+    CALENDAR_EXCEPTIONS {
+        date calendar_date PK
+        text exception_type
+        text reason
+        timestamptz created_at
+    }
+
     CLINICS {
         uuid id PK
         text name

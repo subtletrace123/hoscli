@@ -30,10 +30,23 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     const clinicB = randomUUID();
     const reservationA = randomUUID();
     const reservationB = randomUUID();
+    const closureDate = "2098-01-01";
 
     await client.query("BEGIN");
     await client.query("INSERT INTO clinics (id, name) VALUES ($1, 'RLS test A'), ($2, 'RLS test B')", [clinicA, clinicB]);
+    await client.query(
+      "INSERT INTO calendar_exceptions (calendar_date, exception_type, reason) VALUES ($1, 'hospital_closed', 'RLS test')",
+      [closureDate],
+    );
     await client.query("SET LOCAL ROLE hoscli_app");
+    const visibleCalendar = await client.query("SELECT calendar_date FROM calendar_exceptions");
+    assert.deepEqual(visibleCalendar.rows.map(({ calendar_date }) => calendar_date), [closureDate]);
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
+        "INSERT INTO calendar_exceptions (calendar_date, exception_type, reason) VALUES ('2098-01-02', 'hospital_closed', 'forbidden')",
+      ),
+      { code: "42501" },
+    );
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
     await client.query(
       `INSERT INTO reservations (id, clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
