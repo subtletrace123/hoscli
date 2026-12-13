@@ -44,6 +44,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     assert.deepEqual(await repository.list(clinicIds[1]), []);
     assert.equal(await repository.findById(created[0].id, clinicIds[1]), null);
   } finally {
+    await pool.query("DELETE FROM reservation_events WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinic_reservation_counters WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinics WHERE id = ANY($1::uuid[])", [clinicIds]);
