@@ -61,7 +61,8 @@ test("clinic reservation API rejects missing or malformed reservation fields bef
     ["impossible visit date", { ...valid, visitDate: "2027-02-30" }],
     ["invalid time range", { ...valid, visitTime: "24:00" }],
     ["phone must be text when supplied", { ...valid, phoneNumber: 123 }],
-    ["malformed time", { ...valid, visitTime: "9:30" }],
+    ["time must use a two digit hour", { ...valid, visitTime: "9:30" }],
+    ["phone cannot be an object", { ...valid, phoneNumber: {} }],
   ];
   for (const [name, body] of cases) await t.test(name, async () => {
     let called = false;

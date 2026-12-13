@@ -8,6 +8,13 @@ const { runPostgresMigrations } = require("../src/data/run-postgres-migrations")
 
 const databaseUrl = process.env.TEST_DATABASE_RLS_URL;
 
+async function assertRejectedWithoutAbortingTransaction(client, query, expectedError) {
+  await client.query("SAVEPOINT expected_rejection");
+  await assert.rejects(query(), expectedError);
+  await client.query("ROLLBACK TO SAVEPOINT expected_rejection");
+  await client.query("RELEASE SAVEPOINT expected_rejection");
+}
+
 test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
   skip: !databaseUrl,
 }, async () => {
@@ -48,8 +55,8 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
 
     const withoutContext = await client.query("SELECT id FROM reservations");
     assert.deepEqual(withoutContext.rows, []);
-    await assert.rejects(
-      client.query(
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
         `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role)
          VALUES ($1, $2, 'updated', 'clinic')`,
         [reservationA, clinicA],
@@ -73,8 +80,8 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     );
     assert.deepEqual(crossClinicRead.rows, []);
 
-    await assert.rejects(
-      client.query(
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
         `INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
          VALUES ($1, 'RLS-CROSS', 'Synthetic Patient C', '1980-01-01', 'test', '2027-01-01', '09:00')`,
         [clinicB],
@@ -82,8 +89,8 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       { code: "42501" },
     );
 
-    await assert.rejects(
-      client.query(
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
         `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role)
          VALUES ($1, $2, 'created', 'clinic')`,
         [reservationB, clinicB],
