@@ -24,6 +24,124 @@ test("clinic reservation API lists only with the session clinic ID", async () =>
   assert.deepEqual(calls, [["list", "clinic-1", { limit: 20, offset: 40 }]]);
 });
 
+test("clinic reservation API rejects dates and slots outside the documented schedule", async (t) => {
+  const now = () => new Date("2027-01-01T12:00:00.000Z");
+  const valid = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+    visitDate: "2027-01-02", visitTime: "09:30",
+  };
+  const cases = [
+    ["past date", { ...valid, visitDate: "2026-12-31" }],
+    ["same-day booking", { ...valid, visitDate: "2027-01-01" }],
+    ["more than 30 days ahead", { ...valid, visitDate: "2027-02-01" }],
+    ["Sunday", { ...valid, visitDate: "2027-01-03" }],
+    ["Tuesday 11:30", { ...valid, visitDate: "2027-01-05", visitTime: "11:30" }],
+    ["breast category on Wednesday", { ...valid, referralCategory: "乳腺", visitDate: "2027-01-06" }],
+    ["same JST day after UTC midnight", valid, () => new Date("2027-01-01T15:30:00.000Z")],
+  ];
+
+  for (const [name, body, caseNow = now] of cases) await t.test(name, async () => {
+    let called = false;
+    const handler = createClinicReservationsHandler({
+      now: caseNow,
+      repository: { async create() { called = true; } },
+    });
+    await assert.rejects(
+      handler({ method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body }),
+      (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+    );
+    assert.equal(called, false);
+  });
+});
+
+test("clinic reservation API accepts allowed category weekday and time combinations", async (t) => {
+  const validBase = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", visitTime: "09:30",
+  };
+  const cases = [
+    ["general category Saturday 11:30", { ...validBase, referralCategory: "胃", visitDate: "2027-01-02", visitTime: "11:30" }],
+    ["general category Tuesday 09:30", { ...validBase, referralCategory: "大腸", visitDate: "2027-01-05" }],
+    ["breast category Tuesday 09:30", { ...validBase, referralCategory: "乳腺", visitDate: "2027-01-05" }],
+    ["30 days ahead", { ...validBase, referralCategory: "胃", visitDate: "2027-02-01" }, "2027-01-02T12:00:00.000Z"],
+  ];
+
+  for (const [name, body, currentTime = "2027-01-01T12:00:00.000Z"] of cases) await t.test(name, async () => {
+    let called = false;
+    const handler = createClinicReservationsHandler({
+      now: () => new Date(currentTime),
+      repository: { async create() { called = true; return {}; } },
+    });
+    const response = await handler({
+      method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body,
+    });
+    assert.equal(response.status, 201);
+    assert.equal(called, true);
+  });
+});
+
+test("clinic reservation API rejects next-day bookings after the 21:30 JST cutoff", async (t) => {
+  const body = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+    visitDate: "2027-01-02", visitTime: "09:30",
+  };
+  const cases = [
+    ["one second after cutoff", "2027-01-01T12:30:01.000Z"],
+    ["later that evening", "2027-01-01T14:00:00.000Z"],
+  ];
+
+  for (const [name, currentTime] of cases) await t.test(name, async () => {
+    let called = false;
+    const handler = createClinicReservationsHandler({
+      now: () => new Date(currentTime),
+      repository: { async create() { called = true; } },
+    });
+    await assert.rejects(
+      handler({ method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body }),
+      (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+    );
+    assert.equal(called, false);
+  });
+});
+
+test("clinic reservation API accepts next-day bookings through 21:30 JST", async (t) => {
+  const body = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+    visitDate: "2027-01-02", visitTime: "09:30",
+  };
+  const cases = [
+    ["before normal cutoff", "2027-01-01T11:59:00.000Z"],
+    ["at normal cutoff", "2027-01-01T12:00:00.000Z"],
+    ["at grace-period cutoff", "2027-01-01T12:30:00.000Z"],
+  ];
+
+  for (const [name, currentTime] of cases) await t.test(name, async () => {
+    const handler = createClinicReservationsHandler({
+      now: () => new Date(currentTime),
+      repository: { async create() { return {}; } },
+    });
+    const response = await handler({
+      method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body,
+    });
+    assert.equal(response.status, 201);
+  });
+});
+
+test("clinic reservation API does not apply the next-day cutoff to later dates", async () => {
+  const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:31:00.000Z"),
+    repository: { async create() { return {}; } },
+  });
+  const response = await handler({
+    method: "POST",
+    session: { role: "clinic", clinicId: "clinic-1" },
+    body: {
+      patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+      visitDate: "2027-01-04", visitTime: "09:30",
+    },
+  });
+  assert.equal(response.status, 201);
+});
+
 test("clinic reservation API creates a reservation for the session clinic", async () => {
   const calls = [];
   const reservation = { id: "reservation-1", clinicId: "clinic-1" };
@@ -32,6 +150,7 @@ test("clinic reservation API creates a reservation for the session clinic", asyn
     visitDate: "2027-01-15", visitTime: "09:30", clinicId: "clinic-2",
   };
   const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:00:00.000Z"),
     repository: {
       async list() { return []; },
       async create(...args) { calls.push(args); return reservation; },
