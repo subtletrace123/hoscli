@@ -6,6 +6,7 @@ const runtime = createClinicLoginRuntime();
 const server = createAppHttpServer({
   clinicLoginHandler: runtime.clinicLoginHandler,
   clinicReservationsHandler: runtime.clinicReservationsHandler,
+  adminCalendarClosuresHandler: runtime.adminCalendarClosuresHandler,
 });
 
 server.listen(port, "0.0.0.0");

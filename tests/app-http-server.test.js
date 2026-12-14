@@ -46,6 +46,37 @@ test("HTTP server routes health and clinic login and serializes the secure respo
   assert.equal(receivedRequest.headers.cookie, "theme=dark");
 });
 
+test("HTTP server routes admin calendar closure list, create, and delete operations", async (t) => {
+  const received = [];
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    adminCalendarClosuresHandler: async (request) => {
+      received.push(request);
+      return { status: request.method === "POST" ? 201 : 200, body: { ok: true } };
+    },
+  });
+  const origin = new URL(baseUrl).origin;
+
+  const list = await fetch(`${baseUrl}/api/admin/calendar-closures`, { headers: { origin } });
+  const create = await fetch(`${baseUrl}/api/admin/calendar-closures`, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ calendarDate: "2027-01-04", reason: "Holiday" }),
+  });
+  const remove = await fetch(`${baseUrl}/api/admin/calendar-closures/2027-01-04`, {
+    method: "DELETE",
+    headers: { origin },
+  });
+
+  assert.equal(list.status, 200);
+  assert.equal(create.status, 201);
+  assert.equal(remove.status, 200);
+  assert.deepEqual(received.map(({ method, calendarDate }) => [method, calendarDate]), [
+    ["GET", undefined], ["POST", undefined], ["DELETE", "2027-01-04"],
+  ]);
+  assert.deepEqual(received[1].body, { calendarDate: "2027-01-04", reason: "Holiday" });
+});
+
 test("HTTP server connects the clinic login handler and returns its secure session cookie", async (t) => {
   const clinicLoginHandler = createClinicLoginHandler({
     authenticate: async () => ({ id: "session-http", access: undefined }),

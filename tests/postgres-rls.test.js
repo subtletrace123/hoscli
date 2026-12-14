@@ -78,9 +78,19 @@ test("reservation and counter tables enforce clinic context with forced row-leve
   }
 });
 
-test("calendar exceptions enforce forced row-level security for global read-only access", async () => {
-  const migration = await readFile("migrations/0006_calendar_exceptions.sql", "utf8");
+test("calendar exceptions enforce row-level security for global reads and role-scoped writes", async () => {
+  const migration = [
+    await readFile("migrations/0006_calendar_exceptions.sql", "utf8"),
+    await readFile("migrations/0007_admin_calendar_closure_management.sql", "utf8"),
+  ].join("\n");
   assert.match(migration, /ALTER TABLE calendar_exceptions ENABLE ROW LEVEL SECURITY/i);
-  assert.doesNotMatch(migration, /ALTER TABLE calendar_exceptions FORCE ROW LEVEL SECURITY/i);
+  assert.match(migration, /ALTER TABLE calendar_exceptions FORCE ROW LEVEL SECURITY/i);
   assert.match(migration, /CREATE POLICY calendar_exceptions_read_only[\s\S]*FOR SELECT TO hoscli_app[\s\S]*USING \(true\)/i);
+});
+
+test("calendar exception writes require the admin actor role in transaction context", async () => {
+  const migration = await readFile("migrations/0007_admin_calendar_closure_management.sql", "utf8");
+  assert.match(migration, /GRANT INSERT, DELETE ON calendar_exceptions TO hoscli_app/i);
+  assert.match(migration, /CREATE POLICY calendar_exceptions_admin_insert[\s\S]*FOR INSERT TO hoscli_app[\s\S]*WITH CHECK \(current_setting\('app\.actor_role', true\) = 'admin'\)/i);
+  assert.match(migration, /CREATE POLICY calendar_exceptions_admin_delete[\s\S]*FOR DELETE TO hoscli_app[\s\S]*USING \(current_setting\('app\.actor_role', true\) = 'admin'\)/i);
 });

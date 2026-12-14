@@ -11,6 +11,7 @@ const { createPostgresPool } = require("../data/create-postgres-pool");
 const { createSessionAwareHandler } = require("./create-session-aware-handler");
 const { createClinicLoginHandler } = require("./create-clinic-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
+const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
 
 const LOGIN_FAILURE_OBSERVATION_PERIOD_MS = 24 * 60 * 60 * 1000;
 
@@ -23,7 +24,7 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, clinicReservationsHandler: null, async close() {} };
+    return { clinicLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
@@ -46,10 +47,18 @@ function createClinicLoginRuntime(options = {}) {
     }),
     { sessionRepository, accountRepository, clock },
   );
+  const adminCalendarClosuresHandler = createSessionAwareHandler(
+    createCalendarClosureHandler({
+      repository: createSqlCalendarRepository(pool),
+      now: () => clock.now(),
+    }),
+    { sessionRepository, accountRepository, clock },
+  );
 
   return {
     clinicLoginHandler,
     clinicReservationsHandler,
+    adminCalendarClosuresHandler,
     close: () => pool.end(),
   };
 }
