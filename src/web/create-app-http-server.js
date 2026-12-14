@@ -86,7 +86,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -109,6 +109,18 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
 
     const isClinicLogin = pathname === "/api/clinic/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
+    const isAdminCalendarClosures = pathname === "/api/admin/calendar-closures";
+    const closureItemPath = pathname.match(/^\/api\/admin\/calendar-closures\/([^/]+)$/);
+    let calendarDate;
+    if (closureItemPath) {
+      try {
+        calendarDate = decodeURIComponent(closureItemPath[1]);
+      } catch {
+        writeError(response, createHttpError(400, "INVALID_URL", "Invalid request URL"));
+        return;
+      }
+    }
+    const isAdminCalendarClosureItem = Boolean(closureItemPath);
     const reservationItemPath = pathname.match(/^\/api\/clinic\/reservations\/([^/]+)$/);
     let reservationId;
     if (reservationItemPath) {
@@ -120,11 +132,15 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       }
     }
     const isClinicReservationItem = Boolean(reservationItemPath);
-    if (!isClinicLogin && !isClinicReservations && !isClinicReservationItem) {
+    if (!isClinicLogin && !isClinicReservations && !isClinicReservationItem && !isAdminCalendarClosures && !isAdminCalendarClosureItem) {
       writeJson(response, 404, { error: { code: "NOT_FOUND", message: "Not Found" } });
       return;
     }
-    const allowedMethods = isClinicLogin
+    const allowedMethods = isAdminCalendarClosureItem
+      ? ["DELETE"]
+      : isAdminCalendarClosures
+        ? ["GET", "POST"]
+        : isClinicLogin
       ? ["POST"]
       : isClinicReservationItem
         ? ["GET", "PATCH"]
@@ -134,9 +150,17 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
       return;
     }
-    const handler = isClinicLogin ? clinicLoginHandler : clinicReservationsHandler;
+    const handler = isClinicLogin
+      ? clinicLoginHandler
+      : isAdminCalendarClosures || isAdminCalendarClosureItem
+        ? adminCalendarClosuresHandler
+        : clinicReservationsHandler;
     if (typeof handler !== "function") {
-      const message = isClinicLogin ? "Login is unavailable" : "Reservations are unavailable";
+      const message = isClinicLogin
+        ? "Login is unavailable"
+        : isAdminCalendarClosures || isAdminCalendarClosureItem
+          ? "Calendar closures are unavailable"
+          : "Reservations are unavailable";
       writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", message));
       return;
     }
@@ -145,7 +169,9 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       if (request.method !== "GET" && !hasSameOrigin(request)) {
         throw createHttpError(403, "CSRF_INVALID", "Cross-origin request rejected");
       }
-      const body = request.method === "GET" ? undefined : await readJsonBody(request);
+      const body = request.method === "GET" || request.method === "DELETE"
+        ? undefined
+        : await readJsonBody(request);
       const result = await handler({
         method: request.method,
         path: pathname,
@@ -153,6 +179,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         headers: request.headers,
         body,
         reservationId,
+        calendarDate,
       });
       const headers = { ...result.headers };
       if (result.setCookie) headers["set-cookie"] = result.setCookie;

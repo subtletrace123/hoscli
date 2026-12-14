@@ -12,6 +12,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
 
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
 });
@@ -28,6 +29,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
 
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
 });
@@ -71,6 +73,7 @@ test("clinic login runtime uses PostgreSQL auth-state repositories in production
   });
 
   assert.equal(typeof runtime.clinicLoginHandler, "function");
+  assert.equal(typeof runtime.adminCalendarClosuresHandler, "function");
   await assert.rejects(
     runtime.clinicLoginHandler({ body: { loginId: "clinic-a", password: "wrong" } }),
     AuthenticationError,
@@ -238,5 +241,38 @@ test("clinic reservation runtime rejects missing sessions before querying reserv
     (error) => error.status === 401 && error.code === "UNAUTHENTICATED",
   );
   assert.equal(sqlCalls.length, 0);
+  await runtime.close();
+});
+
+test("calendar closure runtime rejects a clinic session before reading closure data", async () => {
+  const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM sessions/i.test(sql)) return { rows: [{
+        id: "session-1", account_id: "account-1", role: "clinic", clinic_id: "clinic-1",
+        access: null, authenticated_at: new Date(now.getTime() - 60_000),
+        expires_at: new Date(now.getTime() + 60_000), revoked_at: null,
+      }] };
+      if (/FROM accounts/i.test(sql)) return { rows: [{
+        id: "account-1", clinic_id: "clinic-1", role: "clinic", status: "active",
+        must_change_password: false, password_changed_at: null,
+      }] };
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => pool,
+    clock: { now: () => now },
+  });
+
+  await assert.rejects(
+    runtime.adminCalendarClosuresHandler({ method: "GET", headers: { cookie: "__Host-session=session-1" } }),
+    (error) => error.status === 403 && error.code === "FORBIDDEN",
+  );
+  assert.equal(sqlCalls.some(({ sql }) => /FROM calendar_exceptions/i.test(sql)), false);
   await runtime.close();
 });
