@@ -148,6 +148,7 @@ test("successful clinic login persists session and audit event through PostgreSQ
 
 test("clinic login runtime connects validated clinic sessions to the RLS-scoped reservation repository", async () => {
   const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
   const accountRow = {
     id: "account-1",
     clinic_id: "clinic-1",
@@ -164,8 +165,8 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
     role: "clinic",
     clinic_id: "clinic-1",
     access: null,
-    authenticated_at: new Date(Date.now() - 60_000),
-    expires_at: new Date(Date.now() + 60_000),
+    authenticated_at: new Date(now.getTime() - 60_000),
+    expires_at: new Date(now.getTime() + 60_000),
     revoked_at: null,
   };
   const reservation = { id: "reservation-1", clinic_id: "clinic-1" };
@@ -182,6 +183,7 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
       sqlCalls.push({ sql, parameters });
       if (/FROM sessions/i.test(sql)) return { rows: [sessionRow] };
       if (/FROM accounts/i.test(sql)) return { rows: [accountRow] };
+      if (/FROM calendar_exceptions/i.test(sql)) return { rows: [{ calendar_date: "2027-01-04" }] };
       return { rows: [] };
     },
     async connect() { return client; },
@@ -190,6 +192,7 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
   const runtime = createClinicLoginRuntime({
     environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
     createPool: () => pool,
+    clock: { now: () => now },
   });
 
   const response = await runtime.clinicReservationsHandler({
@@ -200,6 +203,18 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
   assert.deepEqual(response, { status: 200, body: { reservations: [reservation] } });
   assert.ok(sqlCalls.some((call) => call.sql === "SELECT set_config('app.clinic_id', $1, true)" && call.parameters[0] === "clinic-1"));
   assert.ok(sqlCalls.some((call) => /FROM reservations WHERE clinic_id = \$1/i.test(call.sql) && call.parameters[0] === "clinic-1"));
+  await assert.rejects(
+    runtime.clinicReservationsHandler({
+      method: "POST",
+      headers: { cookie: "__Host-session=session-1" },
+      body: {
+        patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+        visitDate: "2027-01-04", visitTime: "09:30",
+      },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+  );
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /FROM calendar_exceptions/i.test(sql) && parameters[0] === "2027-01-04"));
   await runtime.close();
 });
 

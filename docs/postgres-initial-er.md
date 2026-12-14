@@ -1,6 +1,6 @@
 # PostgreSQL初期スキーマ ER図
 
-この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) の初期スキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
+この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0006_calendar_exceptions.sql`](../migrations/0006_calendar_exceptions.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
 
 ```mermaid
 erDiagram
@@ -70,6 +70,13 @@ erDiagram
         jsonb new_values
     }
 
+    CALENDAR_EXCEPTIONS {
+        date calendar_date PK
+        text exception_type
+        text reason
+        timestamptz created_at
+    }
+
     CLINICS ||--o{ ACCOUNTS : "owns clinic accounts"
     CLINICS ||--o{ RESERVATIONS : "owns reservations"
     CLINICS ||--o| CLINIC_RESERVATION_COUNTERS : "numbers reservations"
@@ -85,6 +92,7 @@ erDiagram
 - 予約番号は全体一意ではなく、医院内で一意（`UNIQUE (clinic_id, reservation_number)`）。
 - 予約履歴は予約と医院の複合外部キーで結び、履歴の医院IDが予約の医院IDと一致することをDBでも保証する。
 - 予約履歴の変更前後JSONに患者情報が入る可能性がある。予約本体と同等のアクセス制御・保存期間・バックアップ保護を適用する。
+- `calendar_exceptions` は患者情報を含まない病院休診日一覧。医院アプリにはRLS付きの読み取りだけを許可し、書き込み権限は与えない。
 - 実DBへ適用する前に、PostgreSQLでマイグレーションを実行し、外部キー、制約、削除動作を検証する。
 
 保存期間、履歴の患者情報の最小化、取消後の保持方法は未決定。病院・運営責任者の確認後に決める。

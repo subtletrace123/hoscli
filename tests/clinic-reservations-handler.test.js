@@ -142,6 +142,53 @@ test("clinic reservation API does not apply the next-day cutoff to later dates",
   assert.equal(response.status, 201);
 });
 
+test("clinic reservation API rejects a Japanese national holiday before repository access", async () => {
+  let called = false;
+  const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:00:00.000Z"),
+    repository: { async create() { called = true; } },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "POST",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: {
+        patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+        visitDate: "2027-01-11", visitTime: "09:30",
+      },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+  );
+  assert.equal(called, false);
+});
+
+test("clinic reservation API rejects a hospital closure before repository access", async () => {
+  const checkedDates = [];
+  let reservationCreated = false;
+  const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:00:00.000Z"),
+    calendarRepository: {
+      async isHospitalClosed(date) { checkedDates.push(date); return true; },
+    },
+    repository: { async create() { reservationCreated = true; } },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "POST",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: {
+        patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
+        visitDate: "2027-01-04", visitTime: "09:30",
+      },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+  );
+  assert.deepEqual(checkedDates, ["2027-01-04"]);
+  assert.equal(reservationCreated, false);
+});
+
 test("clinic reservation API creates a reservation for the session clinic", async () => {
   const calls = [];
   const reservation = { id: "reservation-1", clinicId: "clinic-1" };

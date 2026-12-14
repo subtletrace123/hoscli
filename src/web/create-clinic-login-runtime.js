@@ -1,6 +1,7 @@
 const { createPasswordHasher } = require("../auth/create-password-hasher");
 const { createSqlAccountRepository } = require("../data/create-sql-account-repository");
 const { createSqlReservationRepository } = require("../data/create-sql-reservation-repository");
+const { createSqlCalendarRepository } = require("../data/create-sql-calendar-repository");
 const { createSqlSessionRepository } = require("../data/create-sql-session-repository");
 const {
   createSqlAuditEventRepository,
@@ -26,7 +27,7 @@ function createClinicLoginRuntime(options = {}) {
   }
 
   const pool = createPool({ environment });
-  const clock = { now: () => new Date() };
+  const clock = options.clock ?? { now: () => new Date() };
   const accountRepository = createSqlAccountRepository(pool);
   const sessionRepository = createSqlSessionRepository(pool);
   const clinicLoginHandler = createClinicLoginHandler({
@@ -39,7 +40,10 @@ function createClinicLoginRuntime(options = {}) {
     clock,
   });
   const clinicReservationsHandler = createSessionAwareHandler(
-    createClinicReservationsHandler({ repository: createSqlReservationRepository(pool) }),
+    createClinicReservationsHandler({
+      repository: createSqlReservationRepository(pool),
+      calendarRepository: createSqlCalendarRepository(pool),
+    }),
     { sessionRepository, accountRepository, clock },
   );
 

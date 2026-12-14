@@ -1,5 +1,6 @@
 const { authorizeApiRequest } = require("../auth/authorize-api-request");
 const { getClinicReservation, updateClinicReservation } = require("../data/clinic-reservation-access");
+const { isJapaneseNationalHoliday } = require("../calendar/is-japanese-national-holiday");
 
 const DEFAULT_RESERVATION_PAGE_SIZE = 50;
 const MAX_RESERVATION_PAGE_SIZE = 100;
@@ -47,7 +48,7 @@ function isAvailableReservationSlot(body, now) {
   if (daysAhead === 1 && now.getTime() > nextDayCutoff) return false;
 
   const weekday = new Date(visitDay).getUTCDay();
-  if (weekday === 0) return false;
+  if (weekday === 0 || isJapaneseNationalHoliday(body.visitDate)) return false;
 
   if (body.referralCategory === BREAST_CATEGORY) {
     return LIMITED_WEEKDAYS.has(weekday) && body.visitTime === "09:30";
@@ -121,7 +122,7 @@ function isReservationId(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-function createClinicReservationsHandler({ repository, now = () => new Date() }) {
+function createClinicReservationsHandler({ repository, calendarRepository, now = () => new Date() }) {
   return async function clinicReservationsHandler(request) {
     const session = authorizeApiRequest(request?.session, "clinic");
 
@@ -161,6 +162,7 @@ function createClinicReservationsHandler({ repository, now = () => new Date() })
     if (request.method === "POST") {
       const body = request.body;
       validateReservation(body, now());
+      if (await calendarRepository?.isHospitalClosed(body.visitDate)) throw invalidReservation();
       const reservation = {};
       for (const field of ["patientName", "birthDate", "phoneNumber", "referralCategory", "visitDate", "visitTime"]) {
         if (Object.hasOwn(body, field)) reservation[field] = body[field];
