@@ -98,6 +98,25 @@ test("HTTP server routes admin login requests to the admin login handler", async
   assert.deepEqual(received.body, { loginId: "admin-a", password: "secret", secondFactor: "123456" });
 });
 
+test("HTTP server routes hospital staff login requests to its handler", async (t) => {
+  let received;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalLoginHandler: async (request) => {
+      received = request;
+      return { status: 200, setCookie: "__Host-session=hospital-session; Path=/; Secure; HttpOnly; SameSite=Lax", body: {} };
+    },
+  });
+  const response = await fetch(`${baseUrl}/api/hospital/login`, {
+    method: "POST",
+    headers: { origin: new URL(baseUrl).origin, "content-type": "application/json" },
+    body: JSON.stringify({ loginId: "hospital-a", password: "secret" }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("set-cookie"), /hospital-session/);
+  assert.deepEqual(received.body, { loginId: "hospital-a", password: "secret" });
+});
+
 test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {
   let calls = 0;
   const baseUrl = await startServer(t, {

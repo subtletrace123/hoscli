@@ -11,6 +11,7 @@ const {
 const { createPostgresPool } = require("../data/create-postgres-pool");
 const { createSessionAwareHandler } = require("./create-session-aware-handler");
 const { createClinicLoginHandler } = require("./create-clinic-login-handler");
+const { createHospitalStaffLoginHandler } = require("./create-hospital-staff-login-handler");
 const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
@@ -27,7 +28,7 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return { clinicLoginHandler: null, hospitalLoginHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
@@ -51,6 +52,15 @@ function createClinicLoginRuntime(options = {}) {
     })
     : undefined);
   const clinicLoginHandler = createClinicLoginHandler({
+    accountRepository,
+    sessionRepository,
+    loginFailureStateRepository,
+    auditEventRepository,
+    passwordVerifier,
+    loginFailureObservationPeriodMs: LOGIN_FAILURE_OBSERVATION_PERIOD_MS,
+    clock,
+  });
+  const hospitalLoginHandler = createHospitalStaffLoginHandler({
     accountRepository,
     sessionRepository,
     loginFailureStateRepository,
@@ -86,6 +96,7 @@ function createClinicLoginRuntime(options = {}) {
 
   return {
     clinicLoginHandler,
+    hospitalLoginHandler,
     adminLoginHandler,
     clinicReservationsHandler,
     adminCalendarClosuresHandler,
