@@ -245,6 +245,56 @@ test("adminログインはパスワードに加えて二要素認証を要求し
   assert.equal("secondFactor" in savedAuditEvents[0], false);
 });
 
+test("an incorrect admin second factor increments the persisted login failure counter", async () => {
+  const account = { id: "admin-1", loginId: "admin-a", passwordHash: "hash", role: "admin", status: "active" };
+  const failedAt = new Date("2027-01-01T00:00:00Z");
+  const failureCalls = [];
+  await assert.rejects(authenticateAdmin({ loginId: "admin-a", password: "correct", secondFactor: "000000" }, {
+    accountRepository: { async findByLoginId() { return account; } },
+    passwordVerifier: { async verify() { return true; } },
+    secondFactorVerifier: { async verify() { return false; } },
+    loginFailureStateRepository: {
+      async findByAccountId() { return null; },
+      async registerFailure(...args) {
+        failureCalls.push(args);
+        return {
+          previousState: { consecutiveFailures: 0, restrictionStage: 0, blockedUntil: null, lastFailedAt: null },
+          state: { consecutiveFailures: 1, restrictionStage: 0, blockedUntil: null, lastFailedAt: failedAt },
+        };
+      },
+    },
+    loginFailureObservationPeriodMs: 86_400_000,
+    sessionRepository: { async save() {} },
+    auditEventRepository: { async save() {} },
+    clock: { now: () => failedAt },
+  }), (error) => error.code === "INVALID_CREDENTIALS");
+
+  assert.deepEqual(failureCalls, [["admin-1", failedAt, 86_400_000]]);
+});
+
+test("successful admin login resets a persisted login failure counter", async () => {
+  const account = { id: "admin-1", loginId: "admin-a", passwordHash: "hash", role: "admin", status: "active" };
+  const failureState = { consecutiveFailures: 1, restrictionStage: 0, blockedUntil: null, lastFailedAt: new Date("2027-01-01T00:00:00Z") };
+  const saved = [];
+  await authenticateAdmin({ loginId: "admin-a", password: "correct", secondFactor: "123456" }, {
+    accountRepository: { async findByLoginId() { return account; } },
+    passwordVerifier: { async verify() { return true; } },
+    secondFactorVerifier: { async verify() { return true; } },
+    loginFailureStateRepository: {
+      async findByAccountId() { return failureState; },
+      async save(...args) { saved.push(args); },
+    },
+    sessionRepository: { async save() {} },
+    auditEventRepository: { async save() {} },
+    clock: { now: () => new Date("2027-01-01T00:01:00Z") },
+  });
+
+  assert.equal(saved.length, 1);
+  assert.deepEqual(saved[0], ["admin-1", {
+    consecutiveFailures: 0, restrictionStage: 0, blockedUntil: null, lastFailedAt: null,
+  }]);
+});
+
 test("adminのパスワード不一致は拒否しセッションを保存せず失敗監査を記録する", async () => {
   const savedSessions = [];
   const savedAuditEvents = [];

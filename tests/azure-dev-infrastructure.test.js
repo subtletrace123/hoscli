@@ -44,6 +44,13 @@ test("Azure Web App resolves its least-privilege database URL from Key Vault", a
   assert.doesNotMatch(bicep, /param postgresAppDatabasePassword/);
 });
 
+test("Azure Web App resolves the TOTP encryption key from Key Vault instead of source code", async () => {
+  const bicep = await readFile(bicepPath, "utf8");
+
+  assert.match(bicep, /ADMIN_TOTP_ENCRYPTION_KEY:\s*'@Microsoft\.KeyVault\(VaultName=\$\{keyVaultName\};SecretName=admin-totp-encryption-key\)'/);
+  assert.doesNotMatch(bicep, /ADMIN_TOTP_ENCRYPTION_KEY:\s*['"][A-Za-z0-9+/]{40,}/);
+});
+
 test("README links to the Azure development infrastructure guide", async () => {
   const readme = await readFile("README.md", "utf8");
 

@@ -94,3 +94,14 @@ test("calendar exception writes require the admin actor role in transaction cont
   assert.match(migration, /CREATE POLICY calendar_exceptions_admin_insert[\s\S]*FOR INSERT TO hoscli_app[\s\S]*WITH CHECK \(current_setting\('app\.actor_role', true\) = 'admin'\)/i);
   assert.match(migration, /CREATE POLICY calendar_exceptions_admin_delete[\s\S]*FOR DELETE TO hoscli_app[\s\S]*USING \(current_setting\('app\.actor_role', true\) = 'admin'\)/i);
 });
+
+test("admin TOTP credentials enforce account-scoped RLS and store replay counters", async () => {
+  const migration = await readFile("migrations/0008_admin_totp_credentials.sql", "utf8");
+  assert.match(migration, /CREATE TABLE admin_totp_credentials[\s\S]*account_id uuid PRIMARY KEY REFERENCES accounts \(id\) ON DELETE CASCADE/i);
+  assert.match(migration, /secret_ciphertext text NOT NULL/i);
+  assert.match(migration, /last_accepted_counter bigint NOT NULL DEFAULT -1/i);
+  assert.match(migration, /ALTER TABLE admin_totp_credentials ENABLE ROW LEVEL SECURITY/i);
+  assert.doesNotMatch(migration, /ALTER TABLE admin_totp_credentials FORCE ROW LEVEL SECURITY/i);
+  assert.match(migration, /CREATE POLICY admin_totp_credentials_account_scope[\s\S]*FOR SELECT TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
+  assert.match(migration, /CREATE POLICY admin_totp_credentials_counter_update[\s\S]*FOR UPDATE TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
+});

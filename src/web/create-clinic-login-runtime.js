@@ -2,6 +2,7 @@ const { createPasswordHasher } = require("../auth/create-password-hasher");
 const { createSqlAccountRepository } = require("../data/create-sql-account-repository");
 const { createSqlReservationRepository } = require("../data/create-sql-reservation-repository");
 const { createSqlCalendarRepository } = require("../data/create-sql-calendar-repository");
+const { createSqlAdminTotpCredentialRepository } = require("../data/create-sql-admin-totp-credential-repository");
 const { createSqlSessionRepository } = require("../data/create-sql-session-repository");
 const {
   createSqlAuditEventRepository,
@@ -13,6 +14,7 @@ const { createClinicLoginHandler } = require("./create-clinic-login-handler");
 const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
+const { createAdminTotpVerifier } = require("../auth/create-admin-totp-verifier");
 
 const LOGIN_FAILURE_OBSERVATION_PERIOD_MS = 24 * 60 * 60 * 1000;
 
@@ -35,6 +37,19 @@ function createClinicLoginRuntime(options = {}) {
   const auditEventRepository = createSqlAuditEventRepository(pool);
   const loginFailureStateRepository = createSqlLoginFailureStateRepository(pool);
   const passwordVerifier = options.passwordVerifier ?? createPasswordHasher();
+  const configuredTotpEncryptionKey = options.adminTotpEncryptionKey ?? environment.ADMIN_TOTP_ENCRYPTION_KEY;
+  const totpEncryptionKey = typeof configuredTotpEncryptionKey === "string"
+    && configuredTotpEncryptionKey.trim() !== ""
+    && !configuredTotpEncryptionKey.trimStart().startsWith("@Microsoft.KeyVault(")
+    ? configuredTotpEncryptionKey
+    : null;
+  const secondFactorVerifier = options.secondFactorVerifier ?? (totpEncryptionKey
+    ? createAdminTotpVerifier({
+      credentialRepository: createSqlAdminTotpCredentialRepository(pool),
+      encryptionKey: totpEncryptionKey,
+      clock,
+    })
+    : undefined);
   const clinicLoginHandler = createClinicLoginHandler({
     accountRepository,
     sessionRepository,
@@ -50,7 +65,8 @@ function createClinicLoginRuntime(options = {}) {
     loginFailureStateRepository,
     auditEventRepository,
     passwordVerifier,
-    secondFactorVerifier: options.secondFactorVerifier,
+    secondFactorVerifier,
+    loginFailureObservationPeriodMs: LOGIN_FAILURE_OBSERVATION_PERIOD_MS,
     clock,
   });
   const clinicReservationsHandler = createSessionAwareHandler(

@@ -12,6 +12,7 @@ const {
 } = require("./admin-login-failure-reasons");
 const { createSecureSessionId } = require("./create-secure-session-id");
 const { createPasswordHasher } = require("./create-password-hasher");
+const { resetStoredLoginFailure } = require("./reset-stored-login-failure");
 
 async function authenticateAdmin(credentials, dependencies) {
   const {
@@ -21,6 +22,7 @@ async function authenticateAdmin(credentials, dependencies) {
     sessionRepository,
     auditEventRepository,
     loginFailureStateRepository,
+    loginFailureObservationPeriodMs,
     clock,
     sessionIdGenerator = createSecureSessionId,
   } = dependencies;
@@ -38,7 +40,7 @@ async function authenticateAdmin(credentials, dependencies) {
     });
   }
 
-  await ensureLoginNotRestricted({
+  const failureState = await ensureLoginNotRestricted({
     accountId: account.id,
     loginFailureStateRepository,
     at: clock.now(),
@@ -64,6 +66,8 @@ async function authenticateAdmin(credentials, dependencies) {
       account,
       createdAt: clock.now(),
       auditEventRepository,
+      loginFailureStateRepository,
+      observationPeriodMs: loginFailureObservationPeriodMs,
     });
   }
 
@@ -80,6 +84,8 @@ async function authenticateAdmin(credentials, dependencies) {
       account,
       createdAt: clock.now(),
       auditEventRepository,
+      loginFailureStateRepository,
+      observationPeriodMs: loginFailureObservationPeriodMs,
       failureReason: ADMIN_LOGIN_FAILURE_REASONS.SECOND_FACTOR_MISMATCH,
     });
   }
@@ -91,6 +97,13 @@ async function authenticateAdmin(credentials, dependencies) {
   });
 
   await sessionRepository.save(session);
+  if (failureState !== null && failureState !== undefined && loginFailureStateRepository) {
+    await resetStoredLoginFailure({
+      accountId: account.id,
+      state: failureState,
+      loginFailureStateRepository,
+    });
+  }
   await auditEventRepository.save(
     createAdminLoginAuditEvent({
       accountId: account.id,
