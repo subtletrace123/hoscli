@@ -348,6 +348,38 @@ test("admin login runtime fails closed without a second-factor verifier", async 
   await runtime.close();
 });
 
+test("admin login runtime treats an unresolved Key Vault TOTP key as unconfigured", async () => {
+  const sqlCalls = [];
+  const account = {
+    id: "admin-account-1", login_id: "admin-a", role: "admin", password_hash: "stored-hash",
+    status: "active", clinic_id: null, must_change_password: false, password_changed_at: null,
+  };
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM accounts/i.test(sql)) return { rows: [account] };
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: {
+      NODE_ENV: "production", DATABASE_URL: "postgres://production-db",
+      ADMIN_TOTP_ENCRYPTION_KEY: "@Microsoft.KeyVault(VaultName=dev;SecretName=admin-totp-encryption-key)",
+    },
+    createPool: () => pool,
+    passwordVerifier: { async verify() { return true; } },
+  });
+
+  await assert.rejects(
+    runtime.adminLoginHandler({ body: { loginId: "admin-a", password: "correct", secondFactor: "123456" } }),
+    AuthenticationError,
+  );
+  assert.equal(sqlCalls.some(({ sql }) => /admin_totp_credentials/i.test(sql)), false);
+  assert.equal(sqlCalls.some(({ sql }) => /INSERT INTO sessions/i.test(sql)), false);
+  await runtime.close();
+});
+
 test("admin login cookie authorizes the hospital calendar closure API", async () => {
   const sqlCalls = [];
   const now = new Date("2027-01-01T12:00:00.000Z");
@@ -391,6 +423,77 @@ test("admin login cookie authorizes the hospital calendar closure API", async ()
 
   assert.deepEqual(closures, { status: 200, body: { closures: [] } });
   assert.ok(sqlCalls.some(({ sql }) => /FROM sessions/i.test(sql)));
+  assert.ok(sqlCalls.some(({ sql }) => /FROM calendar_exceptions/i.test(sql)));
+  await runtime.close();
+});
+
+test("admin login runtime loads its encrypted per-account TOTP secret and consumes the code", async () => {
+  const { randomBytes } = require("node:crypto");
+  const { createTotpSecretCipher } = require("../src/auth/create-totp-secret-cipher");
+  const sqlCalls = [];
+  const now = new Date("1970-01-01T00:00:59.000Z");
+  const encryptionKey = randomBytes(32).toString("base64");
+  const accountRow = {
+    id: "admin-account-1", login_id: "admin-a", role: "admin", password_hash: "stored-hash",
+    status: "active", clinic_id: null, must_change_password: false, password_changed_at: null,
+  };
+  const encryptedSecret = createTotpSecretCipher(encryptionKey).encrypt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+  let savedSession;
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/SELECT \* FROM accounts WHERE login_id/i.test(sql)) return { rows: [accountRow] };
+      if (/SELECT \* FROM accounts WHERE id/i.test(sql)) return { rows: [accountRow] };
+      if (/FROM login_failure_states/i.test(sql)) return { rows: [] };
+      if (/INSERT INTO sessions/i.test(sql)) {
+        savedSession = { id: parameters[0], accountId: parameters[1], authenticatedAt: parameters[3], expiresAt: parameters[4] };
+        return { rows: [] };
+      }
+      if (/FROM sessions/i.test(sql)) return { rows: [{
+        id: savedSession.id, account_id: accountRow.id, role: "admin", clinic_id: null, access: null,
+        authenticated_at: savedSession.authenticatedAt, expires_at: savedSession.expiresAt, revoked_at: null,
+      }] };
+      if (/INSERT INTO audit_logs/i.test(sql)) return { rows: [] };
+      if (/FROM calendar_exceptions/i.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        async query(sql, parameters = []) {
+          sqlCalls.push({ sql, parameters });
+          if (/SELECT account_id, secret_ciphertext/i.test(sql)) return { rows: [{
+            account_id: accountRow.id, secret_ciphertext: encryptedSecret, last_accepted_counter: "0",
+          }] };
+          if (/UPDATE admin_totp_credentials/i.test(sql)) return { rows: [{ account_id: accountRow.id }] };
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: {
+      NODE_ENV: "production", DATABASE_URL: "postgres://production-db",
+      ADMIN_TOTP_ENCRYPTION_KEY: encryptionKey,
+    },
+    createPool: () => pool,
+    passwordVerifier: { async verify() { return true; } },
+    clock: { now: () => now },
+  });
+
+  const response = await runtime.adminLoginHandler({ body: {
+    loginId: "admin-a", password: "correct", secondFactor: "287082",
+  } });
+
+  assert.equal(response.status, 200);
+  const calendarResponse = await runtime.adminCalendarClosuresHandler({
+    method: "GET",
+    headers: { cookie: response.setCookie.split(";")[0] },
+  });
+  assert.deepEqual(calendarResponse, { status: 200, body: { closures: [] } });
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /SELECT set_config\('app.account_id'/i.test(sql) && parameters[0] === accountRow.id));
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /UPDATE admin_totp_credentials/i.test(sql) && parameters[1] === 1));
   assert.ok(sqlCalls.some(({ sql }) => /FROM calendar_exceptions/i.test(sql)));
   await runtime.close();
 });

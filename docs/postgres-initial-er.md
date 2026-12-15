@@ -1,6 +1,6 @@
-# PostgreSQL初期スキーマ ER図
+# PostgreSQLスキーマ ER図
 
-この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0006_calendar_exceptions.sql`](../migrations/0006_calendar_exceptions.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
+この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0008_admin_totp_credentials.sql`](../migrations/0008_admin_totp_credentials.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
 
 ```mermaid
 erDiagram
@@ -77,10 +77,18 @@ erDiagram
         timestamptz created_at
     }
 
+    ADMIN_TOTP_CREDENTIALS {
+        uuid account_id PK_FK
+        text secret_ciphertext
+        bigint last_accepted_counter
+        timestamptz created_at
+    }
+
     CLINICS ||--o{ ACCOUNTS : "owns clinic accounts"
     CLINICS ||--o{ RESERVATIONS : "owns reservations"
     CLINICS ||--o| CLINIC_RESERVATION_COUNTERS : "numbers reservations"
     ACCOUNTS ||--o{ SESSIONS : "has sessions"
+    ACCOUNTS ||--o| ADMIN_TOTP_CREDENTIALS : "has admin TOTP credential"
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "has history"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
@@ -92,7 +100,9 @@ erDiagram
 - 予約番号は全体一意ではなく、医院内で一意（`UNIQUE (clinic_id, reservation_number)`）。
 - 予約履歴は予約と医院の複合外部キーで結び、履歴の医院IDが予約の医院IDと一致することをDBでも保証する。
 - 予約履歴の変更前後JSONに患者情報が入る可能性がある。予約本体と同等のアクセス制御・保存期間・バックアップ保護を適用する。
-- `calendar_exceptions` は患者情報を含まない病院休診日一覧。医院アプリにはRLS付きの読み取りだけを許可し、書き込み権限は与えない。
+- `calendar_exceptions` は患者情報を含まない病院休診日一覧。RLS付きで読み取りを許可し、登録・解除は管理者ロールのトランザクションに限定する。
+- `admin_totp_credentials` は管理者アカウントごとに0件または1件のTOTP認証情報を持つ。秘密鍵は暗号化して保存し、復号鍵はAzure Key Vaultで管理する。アプリDBロールに登録・削除権限は与えず、アカウントIDで行を分離する。
+- `last_accepted_counter` は受理済みTOTPコードの時間カウンター。条件付きUPDATEで同じコードの再利用を防ぐ。
 - 実DBへ適用する前に、PostgreSQLでマイグレーションを実行し、外部キー、制約、削除動作を検証する。
 
 保存期間、履歴の患者情報の最小化、取消後の保持方法は未決定。病院・運営責任者の確認後に決める。

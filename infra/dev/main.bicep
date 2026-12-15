@@ -297,6 +297,7 @@ resource webAppSettings 'Microsoft.Web/sites/config@2024-11-01' = {
     WEBSITE_NODE_DEFAULT_VERSION: '~24'
     NODE_ENV: 'development'
     DATABASE_URL: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=postgres-app-database-url)'
+    ADMIN_TOTP_ENCRYPTION_KEY: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=admin-totp-encryption-key)'
   }
   dependsOn: [
     appKeyVaultSecretsUser
