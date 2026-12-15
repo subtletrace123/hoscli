@@ -5,6 +5,8 @@ const { isActiveAccount } = require("./is-active-account");
 const { requireAccountRole } = require("./require-account-role");
 const { ensureLoginNotRestricted } = require("./ensure-login-not-restricted");
 const { rejectLogin } = require("./reject-login");
+const { rejectInvalidPassword } = require("./reject-invalid-password");
+const { resetStoredLoginFailure } = require("./reset-stored-login-failure");
 const { createSecureSessionId } = require("./create-secure-session-id");
 const { createPasswordHasher } = require("./create-password-hasher");
 
@@ -15,6 +17,7 @@ async function authenticateHospitalStaff(credentials, dependencies) {
     sessionRepository,
     auditEventRepository,
     loginFailureStateRepository,
+    loginFailureObservationPeriodMs,
     clock,
     sessionIdGenerator = createSecureSessionId,
   } = dependencies;
@@ -25,7 +28,7 @@ async function authenticateHospitalStaff(credentials, dependencies) {
   if (!isActiveAccount(account)) {
     throw new AuthenticationError();
   }
-  await ensureLoginNotRestricted({
+  const failureState = await ensureLoginNotRestricted({
     accountId: account.id,
     loginFailureStateRepository,
     at: clock.now(),
@@ -38,6 +41,16 @@ async function authenticateHospitalStaff(credentials, dependencies) {
   );
 
   if (!passwordIsValid) {
+    if (loginFailureStateRepository) {
+      return rejectInvalidPassword(
+        {
+          account,
+          failedAt: clock.now(),
+          observationPeriodMs: loginFailureObservationPeriodMs,
+        },
+        { auditEventRepository, loginFailureStateRepository },
+      );
+    }
     return rejectLogin({
       account,
       createdAt: clock.now(),
@@ -52,6 +65,17 @@ async function authenticateHospitalStaff(credentials, dependencies) {
   });
 
   await sessionRepository.save(session);
+  if (
+    failureState !== null &&
+    failureState !== undefined &&
+    loginFailureStateRepository
+  ) {
+    await resetStoredLoginFailure({
+      accountId: account.id,
+      state: failureState,
+      loginFailureStateRepository,
+    });
+  }
   return session;
 }
 
