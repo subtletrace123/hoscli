@@ -77,6 +77,44 @@ test("HTTP server routes admin calendar closure list, create, and delete operati
   assert.deepEqual(received[1].body, { calendarDate: "2027-01-04", reason: "Holiday" });
 });
 
+test("HTTP server routes admin login requests to the admin login handler", async (t) => {
+  let received;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    adminLoginHandler: async (request) => {
+      received = request;
+      return { status: 200, setCookie: "__Host-session=admin-session; Path=/; Secure; HttpOnly; SameSite=Lax", body: {} };
+    },
+  });
+
+  const response = await fetch(`${baseUrl}/api/admin/login`, {
+    method: "POST",
+    headers: { origin: new URL(baseUrl).origin, "content-type": "application/json" },
+    body: JSON.stringify({ loginId: "admin-a", password: "secret", secondFactor: "123456" }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("set-cookie"), "__Host-session=admin-session; Path=/; Secure; HttpOnly; SameSite=Lax");
+  assert.deepEqual(received.body, { loginId: "admin-a", password: "secret", secondFactor: "123456" });
+});
+
+test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {
+  let calls = 0;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    adminLoginHandler: async () => { calls += 1; return { status: 200, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/admin/login`, {
+    method: "POST",
+    headers: { origin: "https://attacker.example", "content-type": "application/json" },
+    body: JSON.stringify({ loginId: "admin-a", password: "secret", secondFactor: "123456" }),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(calls, 0);
+});
+
 test("HTTP server connects the clinic login handler and returns its secure session cookie", async (t) => {
   const clinicLoginHandler = createClinicLoginHandler({
     authenticate: async () => ({ id: "session-http", access: undefined }),

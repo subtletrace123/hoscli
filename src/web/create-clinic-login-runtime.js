@@ -10,6 +10,7 @@ const {
 const { createPostgresPool } = require("../data/create-postgres-pool");
 const { createSessionAwareHandler } = require("./create-session-aware-handler");
 const { createClinicLoginHandler } = require("./create-clinic-login-handler");
+const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
 
@@ -24,20 +25,32 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return { clinicLoginHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
   const clock = options.clock ?? { now: () => new Date() };
   const accountRepository = createSqlAccountRepository(pool);
   const sessionRepository = createSqlSessionRepository(pool);
+  const auditEventRepository = createSqlAuditEventRepository(pool);
+  const loginFailureStateRepository = createSqlLoginFailureStateRepository(pool);
+  const passwordVerifier = options.passwordVerifier ?? createPasswordHasher();
   const clinicLoginHandler = createClinicLoginHandler({
     accountRepository,
     sessionRepository,
-    loginFailureStateRepository: createSqlLoginFailureStateRepository(pool),
-    auditEventRepository: createSqlAuditEventRepository(pool),
-    passwordVerifier: options.passwordVerifier ?? createPasswordHasher(),
+    loginFailureStateRepository,
+    auditEventRepository,
+    passwordVerifier,
     loginFailureObservationPeriodMs: LOGIN_FAILURE_OBSERVATION_PERIOD_MS,
+    clock,
+  });
+  const adminLoginHandler = createAdminLoginHandler({
+    accountRepository,
+    sessionRepository,
+    loginFailureStateRepository,
+    auditEventRepository,
+    passwordVerifier,
+    secondFactorVerifier: options.secondFactorVerifier,
     clock,
   });
   const clinicReservationsHandler = createSessionAwareHandler(
@@ -57,6 +70,7 @@ function createClinicLoginRuntime(options = {}) {
 
   return {
     clinicLoginHandler,
+    adminLoginHandler,
     clinicReservationsHandler,
     adminCalendarClosuresHandler,
     close: () => pool.end(),

@@ -86,7 +86,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -108,6 +108,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     }
 
     const isClinicLogin = pathname === "/api/clinic/login";
+    const isAdminLogin = pathname === "/api/admin/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
     const isAdminCalendarClosures = pathname === "/api/admin/calendar-closures";
     const closureItemPath = pathname.match(/^\/api\/admin\/calendar-closures\/([^/]+)$/);
@@ -132,36 +133,31 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       }
     }
     const isClinicReservationItem = Boolean(reservationItemPath);
-    if (!isClinicLogin && !isClinicReservations && !isClinicReservationItem && !isAdminCalendarClosures && !isAdminCalendarClosureItem) {
+    const route = isClinicLogin
+      ? { handler: clinicLoginHandler, methods: ["POST"], unavailableMessage: "Login is unavailable" }
+      : isAdminLogin
+        ? { handler: adminLoginHandler, methods: ["POST"], unavailableMessage: "Admin login is unavailable" }
+        : isAdminCalendarClosureItem
+          ? { handler: adminCalendarClosuresHandler, methods: ["DELETE"], unavailableMessage: "Calendar closures are unavailable" }
+          : isAdminCalendarClosures
+            ? { handler: adminCalendarClosuresHandler, methods: ["GET", "POST"], unavailableMessage: "Calendar closures are unavailable" }
+            : isClinicReservationItem
+              ? { handler: clinicReservationsHandler, methods: ["GET", "PATCH"], unavailableMessage: "Reservations are unavailable" }
+              : isClinicReservations
+                ? { handler: clinicReservationsHandler, methods: ["GET", "POST"], unavailableMessage: "Reservations are unavailable" }
+                : null;
+    if (!route) {
       writeJson(response, 404, { error: { code: "NOT_FOUND", message: "Not Found" } });
       return;
     }
-    const allowedMethods = isAdminCalendarClosureItem
-      ? ["DELETE"]
-      : isAdminCalendarClosures
-        ? ["GET", "POST"]
-        : isClinicLogin
-      ? ["POST"]
-      : isClinicReservationItem
-        ? ["GET", "PATCH"]
-        : ["GET", "POST"];
-    if (!allowedMethods.includes(request.method)) {
-      response.setHeader("allow", allowedMethods.join(", "));
+    if (!route.methods.includes(request.method)) {
+      response.setHeader("allow", route.methods.join(", "));
       writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
       return;
     }
-    const handler = isClinicLogin
-      ? clinicLoginHandler
-      : isAdminCalendarClosures || isAdminCalendarClosureItem
-        ? adminCalendarClosuresHandler
-        : clinicReservationsHandler;
+    const { handler } = route;
     if (typeof handler !== "function") {
-      const message = isClinicLogin
-        ? "Login is unavailable"
-        : isAdminCalendarClosures || isAdminCalendarClosureItem
-          ? "Calendar closures are unavailable"
-          : "Reservations are unavailable";
-      writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", message));
+      writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", route.unavailableMessage));
       return;
     }
 
