@@ -5,6 +5,7 @@ const port = Number(process.env.PORT) || 8080;
 const runtime = createClinicLoginRuntime();
 const server = createAppHttpServer({
   clinicLoginHandler: runtime.clinicLoginHandler,
+  adminLoginHandler: runtime.adminLoginHandler,
   clinicReservationsHandler: runtime.clinicReservationsHandler,
   adminCalendarClosuresHandler: runtime.adminCalendarClosuresHandler,
 });

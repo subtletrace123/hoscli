@@ -11,6 +11,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   });
 
   assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
@@ -28,6 +29,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
   });
 
   assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
@@ -73,6 +75,7 @@ test("clinic login runtime uses PostgreSQL auth-state repositories in production
   });
 
   assert.equal(typeof runtime.clinicLoginHandler, "function");
+  assert.equal(typeof runtime.adminLoginHandler, "function");
   assert.equal(typeof runtime.adminCalendarClosuresHandler, "function");
   await assert.rejects(
     runtime.clinicLoginHandler({ body: { loginId: "clinic-a", password: "wrong" } }),
@@ -274,5 +277,120 @@ test("calendar closure runtime rejects a clinic session before reading closure d
     (error) => error.status === 403 && error.code === "FORBIDDEN",
   );
   assert.equal(sqlCalls.some(({ sql }) => /FROM calendar_exceptions/i.test(sql)), false);
+  await runtime.close();
+});
+
+test("admin login runtime uses password and second-factor verifiers and persists a secure session", async () => {
+  const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
+  const account = {
+    id: "admin-account-1", login_id: "admin-a", role: "admin", password_hash: "stored-hash",
+    status: "active", clinic_id: null, must_change_password: false, password_changed_at: null,
+  };
+  let secondFactorVerified = false;
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM accounts/i.test(sql)) return { rows: [account] };
+      if (/FROM login_failure_states/i.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "production", DATABASE_URL: "postgres://production-db" },
+    createPool: () => pool,
+    passwordVerifier: { async verify(password, hash) { return password === "correct" && hash === "stored-hash"; } },
+    secondFactorVerifier: { async verify(code, receivedAccount) {
+      secondFactorVerified = code === "123456" && receivedAccount.id === account.id;
+      return secondFactorVerified;
+    } },
+    clock: { now: () => now },
+  });
+
+  const response = await runtime.adminLoginHandler({ body: {
+    loginId: "admin-a", password: "correct", secondFactor: "123456",
+  } });
+
+  assert.equal(response.status, 200);
+  assert.match(response.setCookie, /^__Host-session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+  assert.equal(secondFactorVerified, true);
+  assert.ok(sqlCalls.some(({ sql }) => /INSERT INTO sessions/i.test(sql)));
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /admin_login_succeeded/.test(sql) || parameters.includes("admin_login_succeeded")));
+  await runtime.close();
+});
+
+test("admin login runtime fails closed without a second-factor verifier", async () => {
+  const sqlCalls = [];
+  const account = {
+    id: "admin-account-1", login_id: "admin-a", role: "admin", password_hash: "stored-hash",
+    status: "active", clinic_id: null, must_change_password: false, password_changed_at: null,
+  };
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM accounts/i.test(sql)) return { rows: [account] };
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "production", DATABASE_URL: "postgres://production-db" },
+    createPool: () => pool,
+    passwordVerifier: { async verify() { return true; } },
+  });
+
+  await assert.rejects(
+    runtime.adminLoginHandler({ body: { loginId: "admin-a", password: "correct", secondFactor: "123456" } }),
+    AuthenticationError,
+  );
+  assert.equal(sqlCalls.some(({ sql }) => /INSERT INTO sessions/i.test(sql)), false);
+  await runtime.close();
+});
+
+test("admin login cookie authorizes the hospital calendar closure API", async () => {
+  const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
+  const accountRow = {
+    id: "admin-account-1", login_id: "admin-a", role: "admin", password_hash: "stored-hash",
+    status: "active", clinic_id: null, must_change_password: false, password_changed_at: null,
+  };
+  let savedSession;
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/SELECT \* FROM accounts WHERE login_id/i.test(sql)) return { rows: [accountRow] };
+      if (/SELECT \* FROM accounts WHERE id/i.test(sql)) return { rows: [accountRow] };
+      if (/FROM login_failure_states/i.test(sql)) return { rows: [] };
+      if (/INSERT INTO sessions/i.test(sql)) {
+        savedSession = { id: parameters[0], accountId: parameters[1], authenticatedAt: parameters[3], expiresAt: parameters[4] };
+        return { rows: [] };
+      }
+      if (/FROM sessions/i.test(sql)) return { rows: [{
+        id: savedSession.id, account_id: accountRow.id, role: "admin", clinic_id: null, access: null,
+        authenticated_at: savedSession.authenticatedAt, expires_at: savedSession.expiresAt, revoked_at: null,
+      }] };
+      if (/FROM calendar_exceptions/i.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "production", DATABASE_URL: "postgres://production-db" },
+    createPool: () => pool,
+    passwordVerifier: { async verify() { return true; } },
+    secondFactorVerifier: { async verify() { return true; } },
+    clock: { now: () => now },
+  });
+
+  const login = await runtime.adminLoginHandler({ body: {
+    loginId: "admin-a", password: "correct", secondFactor: "123456",
+  } });
+  const cookie = login.setCookie.split(";")[0];
+  const closures = await runtime.adminCalendarClosuresHandler({ method: "GET", headers: { cookie } });
+
+  assert.deepEqual(closures, { status: 200, body: { closures: [] } });
+  assert.ok(sqlCalls.some(({ sql }) => /FROM sessions/i.test(sql)));
+  assert.ok(sqlCalls.some(({ sql }) => /FROM calendar_exceptions/i.test(sql)));
   await runtime.close();
 });
