@@ -12,6 +12,7 @@ const { createPostgresPool } = require("../data/create-postgres-pool");
 const { createSessionAwareHandler } = require("./create-session-aware-handler");
 const { createClinicLoginHandler } = require("./create-clinic-login-handler");
 const { createHospitalStaffLoginHandler } = require("./create-hospital-staff-login-handler");
+const { createHospitalReservationsHandler } = require("./create-hospital-reservations-handler");
 const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
@@ -28,7 +29,7 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, hospitalLoginHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
@@ -86,6 +87,10 @@ function createClinicLoginRuntime(options = {}) {
     }),
     { sessionRepository, accountRepository, clock },
   );
+  const hospitalReservationsHandler = createSessionAwareHandler(
+    createHospitalReservationsHandler({ repository: createSqlReservationRepository(pool) }),
+    { sessionRepository, accountRepository, clock },
+  );
   const adminCalendarClosuresHandler = createSessionAwareHandler(
     createCalendarClosureHandler({
       repository: createSqlCalendarRepository(pool),
@@ -97,6 +102,7 @@ function createClinicLoginRuntime(options = {}) {
   return {
     clinicLoginHandler,
     hospitalLoginHandler,
+    hospitalReservationsHandler,
     adminLoginHandler,
     clinicReservationsHandler,
     adminCalendarClosuresHandler,

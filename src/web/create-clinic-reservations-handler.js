@@ -177,4 +177,4 @@ function createClinicReservationsHandler({ repository, calendarRepository, now =
   };
 }
 
-module.exports = { createClinicReservationsHandler };
+module.exports = { createClinicReservationsHandler, parsePagination };

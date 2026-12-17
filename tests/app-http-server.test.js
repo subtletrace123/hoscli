@@ -117,6 +117,24 @@ test("HTTP server routes hospital staff login requests to its handler", async (t
   assert.deepEqual(received.body, { loginId: "hospital-a", password: "secret" });
 });
 
+test("HTTP server routes hospital reservation list requests to the hospital handler", async (t) => {
+  let received;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalReservationsHandler: async (request) => {
+      received = request;
+      return { status: 200, body: { reservations: [] } };
+    },
+  });
+
+  const response = await fetch(`${baseUrl}/api/hospital/reservations?limit=25&offset=50`);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reservations: [] });
+  assert.deepEqual(received.query, { limit: "25", offset: "50" });
+  assert.equal(received.method, "GET");
+});
+
 test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {
   let calls = 0;
   const baseUrl = await startServer(t, {
