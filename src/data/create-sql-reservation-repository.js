@@ -5,10 +5,23 @@ const {
   RESERVATION_BY_ID_AND_CLINIC_QUERY,
   RESERVATION_BY_ID_QUERY,
   UPDATE_RESERVATION_STATUS_QUERY,
+  RESCHEDULE_RESERVATION_QUERY,
 } = require("./reservation-queries");
 const { queryOne } = require("./query-one");
 const { withClinicRlsScope } = require("./with-clinic-rls-scope");
 const { withHospitalRlsScope } = require("./with-hospital-rls-scope");
+
+function dateOnly(value) {
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+function timeOnly(value) {
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) {
+    return `${String(value.getUTCHours()).padStart(2, "0")}:${String(value.getUTCMinutes()).padStart(2, "0")}`;
+  }
+  return String(value).slice(0, 5);
+}
 
 async function insertReservationEvent(client, {
   reservationId,
@@ -88,6 +101,48 @@ function createSqlReservationRepository(db) {
           actor,
           previousValues: { status: previous.status },
           newValues: { status: updated.status },
+        });
+        return updated;
+      });
+    },
+    async findForHospital(reservationId) {
+      return withHospitalRlsScope(db, (client) =>
+        queryOne(client, RESERVATION_BY_ID_QUERY, [reservationId]),
+      );
+    },
+    async rescheduleForHospital(reservationId, changes, actor = {}) {
+      return withHospitalRlsScope(db, async (client) => {
+        const previous = await queryOne(
+          client,
+          `${RESERVATION_BY_ID_QUERY} FOR UPDATE`,
+          [reservationId],
+        );
+        if (!previous || previous.status !== "confirmed") return null;
+
+        if (
+          dateOnly(previous.visit_date) === changes.visitDate &&
+          timeOnly(previous.visit_time) === changes.visitTime
+        ) {
+          return previous;
+        }
+
+        await client.query("SELECT set_config('app.clinic_id', $1, true)", [previous.clinic_id]);
+        const updated = await queryOne(client, RESCHEDULE_RESERVATION_QUERY, [
+          changes.visitDate,
+          changes.visitTime,
+          reservationId,
+          previous.clinic_id,
+        ]);
+        await insertReservationEvent(client, {
+          reservationId,
+          clinicId: previous.clinic_id,
+          eventType: "rescheduled",
+          actor,
+          previousValues: {
+            visitDate: dateOnly(previous.visit_date),
+            visitTime: timeOnly(previous.visit_time),
+          },
+          newValues: { visitDate: changes.visitDate, visitTime: changes.visitTime },
         });
         return updated;
       });
