@@ -112,6 +112,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const isHospitalReservations = pathname === "/api/hospital/reservations";
     const isAdminLogin = pathname === "/api/admin/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
+    const hospitalReservationItemPath = pathname.match(/^\/api\/hospital\/reservations\/([^/]+)$/);
     const isAdminCalendarClosures = pathname === "/api/admin/calendar-closures";
     const closureItemPath = pathname.match(/^\/api\/admin\/calendar-closures\/([^/]+)$/);
     let calendarDate;
@@ -124,7 +125,8 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       }
     }
     const isAdminCalendarClosureItem = Boolean(closureItemPath);
-    const reservationItemPath = pathname.match(/^\/api\/clinic\/reservations\/([^/]+)$/);
+    const clinicReservationItemPath = pathname.match(/^\/api\/clinic\/reservations\/([^/]+)$/);
+    const reservationItemPath = clinicReservationItemPath ?? hospitalReservationItemPath;
     let reservationId;
     if (reservationItemPath) {
       try {
@@ -134,13 +136,16 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         return;
       }
     }
-    const isClinicReservationItem = Boolean(reservationItemPath);
+    const isClinicReservationItem = Boolean(clinicReservationItemPath);
+    const isHospitalReservationItem = Boolean(hospitalReservationItemPath);
     const route = isClinicLogin
       ? { handler: clinicLoginHandler, methods: ["POST"], unavailableMessage: "Login is unavailable" }
       : isHospitalLogin
         ? { handler: hospitalLoginHandler, methods: ["POST"], unavailableMessage: "Hospital login is unavailable" }
-        : isHospitalReservations
-          ? { handler: hospitalReservationsHandler, methods: ["GET"], unavailableMessage: "Hospital reservations are unavailable" }
+        : isHospitalReservationItem
+          ? { handler: hospitalReservationsHandler, methods: ["PATCH"], unavailableMessage: "Hospital reservations are unavailable" }
+          : isHospitalReservations
+            ? { handler: hospitalReservationsHandler, methods: ["GET"], unavailableMessage: "Hospital reservations are unavailable" }
         : isAdminLogin
         ? { handler: adminLoginHandler, methods: ["POST"], unavailableMessage: "Admin login is unavailable" }
         : isAdminCalendarClosureItem

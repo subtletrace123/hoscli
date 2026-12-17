@@ -275,6 +275,62 @@ test("hospital reservation runtime requires a hospital session and sets the hosp
   await runtime.close();
 });
 
+test("hospital reservation runtime cancels under the hospital role and records the actor", async () => {
+  const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const previous = { id: reservationId, clinic_id: "clinic-1", status: "confirmed" };
+  const updated = { ...previous, status: "cancelled" };
+  const sessionRow = {
+    id: "session-1", account_id: "staff-1", role: "hospital_staff", clinic_id: null,
+    access: null, authenticated_at: new Date(now.getTime() - 60_000),
+    expires_at: new Date(now.getTime() + 60_000), revoked_at: null,
+  };
+  const accountRow = {
+    id: "staff-1", clinic_id: null, role: "hospital_staff", status: "active",
+    must_change_password: false, password_changed_at: null,
+  };
+  const client = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservations/i.test(sql)) return { rows: [updated] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM sessions/i.test(sql)) return { rows: [sessionRow] };
+      if (/FROM accounts/i.test(sql)) return { rows: [accountRow] };
+      return { rows: [] };
+    },
+    async connect() { return client; },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => pool,
+    clock: { now: () => now },
+  });
+
+  const response = await runtime.hospitalReservationsHandler({
+    method: "PATCH",
+    reservationId,
+    headers: { cookie: "__Host-session=session-1" },
+    body: { status: "cancelled" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservation: updated } });
+  assert.ok(sqlCalls.some(({ sql, parameters }) => sql === "SELECT set_config('app.actor_role', $1, true)" && parameters[0] === "hospital_staff"));
+  assert.ok(sqlCalls.some(({ sql, parameters }) => sql === "SELECT set_config('app.clinic_id', $1, true)" && parameters[0] === "clinic-1"));
+  const event = sqlCalls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
+  assert.equal(event.parameters[3], "hospital_staff");
+  assert.equal(event.parameters[4], "staff-1");
+  await runtime.close();
+});
+
 test("clinic reservation runtime rejects missing sessions before querying reservations", async () => {
   const sqlCalls = [];
   const pool = {

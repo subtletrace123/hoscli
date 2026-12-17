@@ -91,8 +91,15 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       "UPDATE reservations SET status = 'cancelled' WHERE id = $1 RETURNING id",
       [reservationB],
     );
-    assert.deepEqual(hospitalWrite.rows, []);
+    assert.deepEqual(hospitalWrite.rows.map(({ id }) => id), [reservationB]);
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
+    await client.query(
+      `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
+       VALUES ($1, $2, 'cancelled', 'hospital_staff', '{"status":"cancelled"}')`,
+      [reservationB, clinicB],
+    );
     await client.query("RESET app.actor_role");
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
 
     const crossClinicUpdate = await client.query(
       "UPDATE reservations SET status = 'cancelled' WHERE id = $1 RETURNING id",

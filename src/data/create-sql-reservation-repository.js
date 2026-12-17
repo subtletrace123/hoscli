@@ -3,6 +3,7 @@ const {
   RESERVATIONS_FOR_HOSPITAL_QUERY,
   CREATE_RESERVATION_QUERY,
   RESERVATION_BY_ID_AND_CLINIC_QUERY,
+  RESERVATION_BY_ID_QUERY,
   UPDATE_RESERVATION_STATUS_QUERY,
 } = require("./reservation-queries");
 const { queryOne } = require("./query-one");
@@ -63,6 +64,32 @@ function createSqlReservationRepository(db) {
       return withHospitalRlsScope(db, async (client) => {
         const result = await client.query(RESERVATIONS_FOR_HOSPITAL_QUERY, [limit, offset]);
         return result.rows;
+      });
+    },
+    async cancelForHospital(reservationId, actor = {}) {
+      return withHospitalRlsScope(db, async (client) => {
+        const previous = await queryOne(
+          client,
+          `${RESERVATION_BY_ID_QUERY} FOR UPDATE`,
+          [reservationId],
+        );
+        if (!previous || previous.status === "cancelled") return previous;
+
+        await client.query("SELECT set_config('app.clinic_id', $1, true)", [previous.clinic_id]);
+        const updated = await queryOne(client, UPDATE_RESERVATION_STATUS_QUERY, [
+          "cancelled",
+          reservationId,
+          previous.clinic_id,
+        ]);
+        await insertReservationEvent(client, {
+          reservationId,
+          clinicId: previous.clinic_id,
+          eventType: "cancelled",
+          actor,
+          previousValues: { status: previous.status },
+          newValues: { status: updated.status },
+        });
+        return updated;
       });
     },
     async findById(reservationId, clinicId) {
