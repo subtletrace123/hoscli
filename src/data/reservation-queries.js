@@ -6,6 +6,7 @@ const CREATE_RESERVATION_QUERY =
   "WITH next_number AS (INSERT INTO clinic_reservation_counters (clinic_id, last_number) VALUES ($1, 1) ON CONFLICT (clinic_id) DO UPDATE SET last_number = clinic_reservation_counters.last_number + 1, updated_at = now() RETURNING last_number) INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, phone_number, referral_category, visit_date, visit_time) SELECT $1, 'R-' || lpad(next_number.last_number::text, 6, '0'), $2, $3, $4, $5, $6, $7 FROM next_number RETURNING *";
 const RESERVATION_BY_ID_AND_CLINIC_QUERY =
   "SELECT * FROM reservations WHERE id = $1 AND clinic_id = $2";
+const RESERVATION_BY_ID_QUERY = "SELECT * FROM reservations WHERE id = $1";
 const UPDATE_RESERVATION_STATUS_QUERY =
   "UPDATE reservations SET status = $1 WHERE id = $2 AND clinic_id = $3 RETURNING *";
 
@@ -14,5 +15,6 @@ module.exports = {
   RESERVATIONS_FOR_HOSPITAL_QUERY,
   CREATE_RESERVATION_QUERY,
   RESERVATION_BY_ID_AND_CLINIC_QUERY,
+  RESERVATION_BY_ID_QUERY,
   UPDATE_RESERVATION_STATUS_QUERY,
 };

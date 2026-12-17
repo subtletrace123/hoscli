@@ -135,6 +135,32 @@ test("HTTP server routes hospital reservation list requests to the hospital hand
   assert.equal(received.method, "GET");
 });
 
+test("HTTP server routes hospital reservation cancellation to the hospital handler", async (t) => {
+  let received;
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalReservationsHandler: async (request) => {
+      received = request;
+      return { status: 200, body: { reservation: { id: request.reservationId, status: request.body.status } } };
+    },
+  });
+
+  const response = await fetch(`${baseUrl}/api/hospital/reservations/${reservationId}`, {
+    method: "PATCH",
+    headers: { origin: new URL(baseUrl).origin, "content-type": "application/json" },
+    body: JSON.stringify({ status: "cancelled" }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(received.method, "PATCH");
+  assert.equal(received.path, `/api/hospital/reservations/${reservationId}`);
+  assert.deepEqual(received.query, {});
+  assert.deepEqual(received.body, { status: "cancelled" });
+  assert.equal(received.reservationId, reservationId);
+  assert.deepEqual(await response.json(), { reservation: { id: reservationId, status: "cancelled" } });
+});
+
 test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {
   let calls = 0;
   const baseUrl = await startServer(t, {
