@@ -86,7 +86,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -109,6 +109,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
 
     const isClinicLogin = pathname === "/api/clinic/login";
     const isHospitalLogin = pathname === "/api/hospital/login";
+    const isHospitalReservations = pathname === "/api/hospital/reservations";
     const isAdminLogin = pathname === "/api/admin/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
     const isAdminCalendarClosures = pathname === "/api/admin/calendar-closures";
@@ -138,6 +139,8 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       ? { handler: clinicLoginHandler, methods: ["POST"], unavailableMessage: "Login is unavailable" }
       : isHospitalLogin
         ? { handler: hospitalLoginHandler, methods: ["POST"], unavailableMessage: "Hospital login is unavailable" }
+        : isHospitalReservations
+          ? { handler: hospitalReservationsHandler, methods: ["GET"], unavailableMessage: "Hospital reservations are unavailable" }
         : isAdminLogin
         ? { handler: adminLoginHandler, methods: ["POST"], unavailableMessage: "Admin login is unavailable" }
         : isAdminCalendarClosureItem

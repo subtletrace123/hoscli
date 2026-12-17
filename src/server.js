@@ -6,6 +6,7 @@ const runtime = createClinicLoginRuntime();
 const server = createAppHttpServer({
   clinicLoginHandler: runtime.clinicLoginHandler,
   hospitalLoginHandler: runtime.hospitalLoginHandler,
+  hospitalReservationsHandler: runtime.hospitalReservationsHandler,
   adminLoginHandler: runtime.adminLoginHandler,
   clinicReservationsHandler: runtime.clinicReservationsHandler,
   adminCalendarClosuresHandler: runtime.adminCalendarClosuresHandler,

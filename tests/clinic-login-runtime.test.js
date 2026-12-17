@@ -13,6 +13,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
@@ -31,6 +32,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
@@ -221,6 +223,55 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
     (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
   );
   assert.ok(sqlCalls.some(({ sql, parameters }) => /FROM calendar_exceptions/i.test(sql) && parameters[0] === "2027-01-04"));
+  await runtime.close();
+});
+
+test("hospital reservation runtime requires a hospital session and sets the hospital RLS role", async () => {
+  const sqlCalls = [];
+  const now = new Date("2027-01-01T12:00:00.000Z");
+  const reservation = { id: "reservation-1", clinic_id: "clinic-1" };
+  const sessionRow = {
+    id: "session-1", account_id: "staff-1", role: "hospital_staff", clinic_id: null,
+    access: null, authenticated_at: new Date(now.getTime() - 60_000),
+    expires_at: new Date(now.getTime() + 60_000), revoked_at: null,
+  };
+  const accountRow = {
+    id: "staff-1", clinic_id: null, role: "hospital_staff", status: "active",
+    must_change_password: false, password_changed_at: null,
+  };
+  const client = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations ORDER BY/i.test(sql)) return { rows: [reservation] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    async query(sql, parameters = []) {
+      sqlCalls.push({ sql, parameters });
+      if (/FROM sessions/i.test(sql)) return { rows: [sessionRow] };
+      if (/FROM accounts/i.test(sql)) return { rows: [accountRow] };
+      return { rows: [] };
+    },
+    async connect() { return client; },
+    async end() {},
+  };
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => pool,
+    clock: { now: () => now },
+  });
+
+  const response = await runtime.hospitalReservationsHandler({
+    method: "GET",
+    headers: { cookie: "__Host-session=session-1" },
+    query: { clinicId: "clinic-2" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservations: [reservation] } });
+  assert.ok(sqlCalls.some(({ sql, parameters }) => sql === "SELECT set_config('app.actor_role', $1, true)" && parameters[0] === "hospital_staff"));
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /SELECT \* FROM reservations ORDER BY/i.test(sql) && parameters.length === 2));
   await runtime.close();
 });
 

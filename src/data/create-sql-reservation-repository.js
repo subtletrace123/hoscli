@@ -1,11 +1,13 @@
 const {
   RESERVATIONS_BY_CLINIC_QUERY,
+  RESERVATIONS_FOR_HOSPITAL_QUERY,
   CREATE_RESERVATION_QUERY,
   RESERVATION_BY_ID_AND_CLINIC_QUERY,
   UPDATE_RESERVATION_STATUS_QUERY,
 } = require("./reservation-queries");
 const { queryOne } = require("./query-one");
 const { withClinicRlsScope } = require("./with-clinic-rls-scope");
+const { withHospitalRlsScope } = require("./with-hospital-rls-scope");
 
 async function insertReservationEvent(client, {
   reservationId,
@@ -52,6 +54,14 @@ function createSqlReservationRepository(db) {
       const offset = pagination.offset ?? 0;
       return withClinicRlsScope(db, clinicId, async (client) => {
         const result = await client.query(RESERVATIONS_BY_CLINIC_QUERY, [clinicId, limit, offset]);
+        return result.rows;
+      });
+    },
+    async listForHospital(pagination = {}) {
+      const limit = pagination.limit ?? 100;
+      const offset = pagination.offset ?? 0;
+      return withHospitalRlsScope(db, async (client) => {
+        const result = await client.query(RESERVATIONS_FOR_HOSPITAL_QUERY, [limit, offset]);
         return result.rows;
       });
     },
