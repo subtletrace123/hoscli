@@ -161,6 +161,24 @@ test("HTTP server routes hospital reservation cancellation to the hospital handl
   assert.deepEqual(await response.json(), { reservation: { id: reservationId, status: "cancelled" } });
 });
 
+test("HTTP server rejects cross-origin hospital reservation changes before the handler", async (t) => {
+  let called = false;
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalReservationsHandler: async () => { called = true; return { status: 200, body: {} }; },
+  });
+
+  const response = await fetch(`${baseUrl}/api/hospital/reservations/${reservationId}`, {
+    method: "PATCH",
+    headers: { origin: "https://attacker.example", "content-type": "application/json" },
+    body: JSON.stringify({ visitDate: "2027-01-06", visitTime: "11:30" }),
+  });
+
+  assert.equal(response.status, 403);
+  assert.equal(called, false);
+});
+
 test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {
   let calls = 0;
   const baseUrl = await startServer(t, {

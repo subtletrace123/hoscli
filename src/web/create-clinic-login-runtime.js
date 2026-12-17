@@ -88,7 +88,11 @@ function createClinicLoginRuntime(options = {}) {
     { sessionRepository, accountRepository, clock },
   );
   const hospitalReservationsHandler = createSessionAwareHandler(
-    createHospitalReservationsHandler({ repository: createSqlReservationRepository(pool) }),
+    createHospitalReservationsHandler({
+      repository: createSqlReservationRepository(pool),
+      calendarRepository: createSqlCalendarRepository(pool),
+      now: () => clock.now(),
+    }),
     { sessionRepository, accountRepository, clock },
   );
   const adminCalendarClosuresHandler = createSessionAwareHandler(
