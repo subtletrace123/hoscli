@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>予約枠設定｜HosCli</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="form-panel reservation-page">
+    <div class="form-wrap">
+      <p class="eyebrow">病院事務</p>
+      <h1>予約枠設定</h1>
+      <p class="lead">日付・時間・紹介区分ごとの定員を設定します。定員0件は受付停止です。</p>
+      <div class="field"><label for="slot-date">設定日</label><input id="slot-date" type="date" required></div>
+      <form id="slot-form">
+        <div class="field"><label for="slot-time">時間</label><input id="slot-time" type="time" required></div>
+        <div class="field"><label for="slot-category">紹介区分</label>
+          <select id="slot-category" required>
+            <option>胃</option><option>大腸</option><option>胆嚢</option><option>ヘルニア</option><option>肛門</option><option>乳腺</option><option>その他</option>
+          </select>
+        </div>
+        <div class="field"><label for="slot-capacity">定員</label><input id="slot-capacity" type="number" min="0" max="2147483647" step="1" required></div>
+        <p id="slot-message" class="form-message" role="status" aria-live="polite"></p>
+        <button class="submit-button" type="submit">枠を保存</button>
+      </form>
+      <section aria-labelledby="configured-slots-heading">
+        <h2 id="configured-slots-heading">設定済みの枠</h2>
+        <ul id="configured-slots"></ul>
+      </section>
+      <p><a href="/">ログイン画面へ</a></p>
+    </div>
+  </main>
+  <script src="/hospital-reservation-slots.js" defer></script>
+</body>
+</html>

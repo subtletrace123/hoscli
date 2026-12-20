@@ -24,7 +24,7 @@ test("clinic reservation API lists only with the session clinic ID", async () =>
   assert.deepEqual(calls, [["list", "clinic-1", { limit: 20, offset: 40 }]]);
 });
 
-test("clinic reservation API rejects dates and slots outside the documented schedule", async (t) => {
+test("clinic reservation API rejects dates outside the booking window", async (t) => {
   const now = () => new Date("2027-01-01T12:00:00.000Z");
   const valid = {
     patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
@@ -34,9 +34,6 @@ test("clinic reservation API rejects dates and slots outside the documented sche
     ["past date", { ...valid, visitDate: "2026-12-31" }],
     ["same-day booking", { ...valid, visitDate: "2027-01-01" }],
     ["more than 30 days ahead", { ...valid, visitDate: "2027-02-01" }],
-    ["Sunday", { ...valid, visitDate: "2027-01-03" }],
-    ["Tuesday 11:30", { ...valid, visitDate: "2027-01-05", visitTime: "11:30" }],
-    ["breast category on Wednesday", { ...valid, referralCategory: "乳腺", visitDate: "2027-01-06" }],
     ["same JST day after UTC midnight", valid, () => new Date("2027-01-01T15:30:00.000Z")],
   ];
 
@@ -54,7 +51,7 @@ test("clinic reservation API rejects dates and slots outside the documented sche
   });
 });
 
-test("clinic reservation API accepts allowed category weekday and time combinations", async (t) => {
+test("clinic reservation API accepts dates and times selected from hospital-configured slots", async (t) => {
   const validBase = {
     patientName: "Synthetic Patient", birthDate: "1980-01-02", visitTime: "09:30",
   };
@@ -62,6 +59,9 @@ test("clinic reservation API accepts allowed category weekday and time combinati
     ["general category Saturday 11:30", { ...validBase, referralCategory: "胃", visitDate: "2027-01-02", visitTime: "11:30" }],
     ["general category Tuesday 09:30", { ...validBase, referralCategory: "大腸", visitDate: "2027-01-05" }],
     ["breast category Tuesday 09:30", { ...validBase, referralCategory: "乳腺", visitDate: "2027-01-05" }],
+    ["Sunday slot", { ...validBase, referralCategory: "胃", visitDate: "2027-01-03" }],
+    ["custom Tuesday 11:30 slot", { ...validBase, referralCategory: "大腸", visitDate: "2027-01-05", visitTime: "11:30" }],
+    ["category-specific Wednesday slot", { ...validBase, referralCategory: "乳腺", visitDate: "2027-01-06", visitTime: "11:30" }],
     ["30 days ahead", { ...validBase, referralCategory: "胃", visitDate: "2027-02-01" }, "2027-01-02T12:00:00.000Z"],
   ];
 
@@ -142,25 +142,23 @@ test("clinic reservation API does not apply the next-day cutoff to later dates",
   assert.equal(response.status, 201);
 });
 
-test("clinic reservation API rejects a Japanese national holiday before repository access", async () => {
+test("clinic reservation API accepts a public holiday when a hospital slot exists", async () => {
   let called = false;
   const handler = createClinicReservationsHandler({
     now: () => new Date("2027-01-01T12:00:00.000Z"),
     repository: { async create() { called = true; } },
   });
 
-  await assert.rejects(
-    handler({
+  const response = await handler({
       method: "POST",
       session: { role: "clinic", clinicId: "clinic-1" },
       body: {
         patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
         visitDate: "2027-01-11", visitTime: "09:30",
       },
-    }),
-    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
-  );
-  assert.equal(called, false);
+    });
+  assert.equal(response.status, 201);
+  assert.equal(called, true);
 });
 
 test("clinic reservation API rejects a hospital closure before repository access", async () => {

@@ -6,6 +6,7 @@ erDiagram
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "history"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
+    ACCOUNTS ||--o{ RESERVATION_SLOTS : "configures"
 
     CALENDAR_EXCEPTIONS {
         date calendar_date PK
@@ -64,4 +65,14 @@ erDiagram
         text event_type
         text changed_by_role
         timestamptz changed_at
+    }
+
+    RESERVATION_SLOTS {
+        date visit_date PK
+        time visit_time PK
+        text referral_category PK
+        integer capacity
+        integer reserved_count
+        uuid configured_by_account_id FK
+        timestamptz updated_at
     }

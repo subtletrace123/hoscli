@@ -10,6 +10,7 @@ const {
 const { queryOne } = require("./query-one");
 const { withClinicRlsScope } = require("./with-clinic-rls-scope");
 const { withHospitalRlsScope } = require("./with-hospital-rls-scope");
+const { reserveSlot, releaseSlot } = require("./create-sql-reservation-slot-repository");
 
 function dateOnly(value) {
   if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString().slice(0, 10);
@@ -44,6 +45,7 @@ function createSqlReservationRepository(db) {
   return {
     async create(reservation, clinicId, actor = {}) {
       return withClinicRlsScope(db, clinicId, async (client) => {
+        await reserveSlot(client, reservation);
         const created = await queryOne(client, CREATE_RESERVATION_QUERY, [
           clinicId,
           reservation.patientName,
@@ -94,6 +96,7 @@ function createSqlReservationRepository(db) {
           reservationId,
           previous.clinic_id,
         ]);
+        await releaseSlot(client, previous);
         await insertReservationEvent(client, {
           reservationId,
           clinicId: previous.clinic_id,
@@ -126,6 +129,12 @@ function createSqlReservationRepository(db) {
           return previous;
         }
 
+        await reserveSlot(client, {
+          visitDate: changes.visitDate,
+          visitTime: changes.visitTime,
+          referralCategory: previous.referral_category,
+        });
+        await releaseSlot(client, previous);
         await client.query("SELECT set_config('app.clinic_id', $1, true)", [previous.clinic_id]);
         const updated = await queryOne(client, RESCHEDULE_RESERVATION_QUERY, [
           changes.visitDate,
@@ -164,6 +173,11 @@ function createSqlReservationRepository(db) {
           reservationId,
           clinicId,
         ]);
+        if (previous.status === "confirmed" && changes.status === "cancelled") {
+          await releaseSlot(client, previous);
+        } else if (previous.status === "cancelled" && changes.status === "confirmed") {
+          await reserveSlot(client, previous);
+        }
         await insertReservationEvent(client, {
           reservationId,
           clinicId,

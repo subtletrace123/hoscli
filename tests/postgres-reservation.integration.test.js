@@ -12,6 +12,10 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
 }, async () => {
   const pool = createPostgresPool();
   const clinicIds = [randomUUID(), randomUUID()];
+  const hospitalStaffId = randomUUID();
+  const slotDate = "2027-02-10";
+  const slotTime = "09:30";
+  const category = "胃";
 
   try {
     const migrationDirectory = path.join(__dirname, "..", "migrations");
@@ -22,15 +26,24 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       "INSERT INTO clinics (id, name) VALUES ($1, $2), ($3, $4)",
       [clinicIds[0], "Synthetic Clinic A", clinicIds[1], "Synthetic Clinic B"],
     );
+    await pool.query(
+      "INSERT INTO accounts (id, login_id, role, password_hash) VALUES ($1, $2, 'hospital_staff', 'test-hash')",
+      [hospitalStaffId, `slot-test-${hospitalStaffId}`],
+    );
+    await pool.query(
+      `INSERT INTO reservation_slots (visit_date, visit_time, referral_category, capacity, configured_by_account_id)
+       VALUES ($1, $2, $3, 5, $4)`,
+      [slotDate, slotTime, category, hospitalStaffId],
+    );
 
     const repository = createSqlReservationRepository(pool);
     const reservationInput = {
       patientName: "Synthetic Patient",
       birthDate: "1985-03-14",
       phoneNumber: null,
-      referralCategory: "general",
-      visitDate: "2027-02-10",
-      visitTime: "09:30",
+      referralCategory: category,
+      visitDate: slotDate,
+      visitTime: slotTime,
     };
     const created = await Promise.all(
       Array.from({ length: 5 }, () => repository.create(reservationInput, clinicIds[0])),
@@ -43,10 +56,28 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     assert.equal((await repository.list(clinicIds[0])).length, 5);
     assert.deepEqual(await repository.list(clinicIds[1]), []);
     assert.equal(await repository.findById(created[0].id, clinicIds[1]), null);
+    await assert.rejects(
+      repository.create(reservationInput, clinicIds[1]),
+      (error) => error.code === "RESERVATION_SLOT_UNAVAILABLE" && error.status === 409,
+    );
+    const slot = await pool.query(
+      "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
+      [slotDate, slotTime, category],
+    );
+    assert.equal(slot.rows[0].reserved_count, 5);
+    await repository.update(created[0].id, { status: "cancelled" }, clinicIds[0]);
+    const afterCancellation = await pool.query(
+      "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
+      [slotDate, slotTime, category],
+    );
+    assert.equal(afterCancellation.rows[0].reserved_count, 4);
+    await repository.create(reservationInput, clinicIds[1]);
   } finally {
     await pool.query("DELETE FROM reservation_events WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinic_reservation_counters WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
+    await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [slotDate, slotTime, category]);
+    await pool.query("DELETE FROM accounts WHERE id = $1", [hospitalStaffId]);
     await pool.query("DELETE FROM clinics WHERE id = ANY($1::uuid[])", [clinicIds]);
     await pool.end();
   }
