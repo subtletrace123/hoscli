@@ -45,6 +45,7 @@ test("hospital cancellation scopes update and history to the reservation clinic"
     async query(sql, parameters = []) {
       calls.push({ sql, parameters });
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations/i.test(sql)) return { rows: [updated] };
       return { rows: [] };
     },
@@ -101,6 +102,7 @@ test("hospital reschedule locks the reservation and records old and new date and
   const calls = [];
   const previous = {
     id: "reservation-1", clinic_id: "clinic-1", status: "confirmed",
+    referral_category: "大腸",
     visit_date: new Date("2027-01-02T00:00:00.000Z"), visit_time: "09:30:00",
   };
   const updated = { ...previous, visit_date: new Date("2027-01-06T00:00:00.000Z"), visit_time: "11:30:00" };
@@ -108,6 +110,7 @@ test("hospital reschedule locks the reservation and records old and new date and
     async query(sql, parameters = []) {
       calls.push({ sql, parameters });
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [updated] };
       return { rows: [] };
     },
@@ -124,8 +127,10 @@ test("hospital reschedule locks the reservation and records old and new date and
   assert.deepEqual(result, updated);
   assert.deepEqual(calls[1].parameters, ["hospital_staff"]);
   assert.deepEqual(calls[2].parameters, ["reservation-1"]);
-  assert.deepEqual(calls[3].parameters, ["clinic-1"]);
-  assert.deepEqual(calls[4].parameters, ["2027-01-06", "11:30", "reservation-1", "clinic-1"]);
+  assert.deepEqual(calls[3].parameters, ["2027-01-06", "11:30", "大腸"]);
+  assert.deepEqual(calls[4].parameters, [new Date("2027-01-02T00:00:00.000Z"), "09:30:00", "大腸"]);
+  assert.deepEqual(calls[5].parameters, ["clinic-1"]);
+  assert.deepEqual(calls[6].parameters, ["2027-01-06", "11:30", "reservation-1", "clinic-1"]);
   const event = calls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
   assert.deepEqual(event.parameters.slice(0, 5), ["reservation-1", "clinic-1", "rescheduled", "hospital_staff", "staff-1"]);
   assert.deepEqual(JSON.parse(event.parameters[5]), { visitDate: "2027-01-02", visitTime: "09:30" });
@@ -171,6 +176,7 @@ test("hospital reschedule rolls back when its history event cannot be written", 
     async query(sql, parameters = []) {
       calls.push({ sql, parameters });
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [{ ...previous, visit_date: "2027-01-06", visit_time: "11:30:00" }] };
       if (/INSERT INTO reservation_events/i.test(sql)) throw new Error("history insert failed");
       return { rows: [] };

@@ -1,7 +1,17 @@
 const { createServer } = require("node:http");
+const { readFile } = require("node:fs/promises");
+const path = require("node:path");
 const { createSecurityHeaders } = require("./create-security-headers");
 
 const MAX_JSON_BODY_BYTES = 16 * 1024;
+const STATIC_PAGES = new Map([
+  ["/", { file: "index.html", contentType: "text/html; charset=utf-8" }],
+  ["/clinic/reservations/new", { file: "clinic-reservation.html", contentType: "text/html; charset=utf-8" }],
+  ["/hospital/reservation-slots", { file: "hospital-reservation-slots.html", contentType: "text/html; charset=utf-8" }],
+  ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
+  ["/clinic-reservation.js", { file: "clinic-reservation.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/hospital-reservation-slots.js", { file: "hospital-reservation-slots.js", contentType: "text/javascript; charset=utf-8" }],
+]);
 
 function createHttpError(status, code, message) {
   const error = new Error(message);
@@ -49,6 +59,15 @@ function writeJson(response, status, body, headers = {}) {
   response.end(JSON.stringify(body));
 }
 
+function writeStatic(response, content, contentType) {
+  response.writeHead(200, {
+    ...createSecurityHeaders(),
+    "cache-control": "no-store",
+    "content-type": contentType,
+  });
+  response.end(content);
+}
+
 function writeError(response, error) {
   const status = error?.status === 503
     ? 503
@@ -86,7 +105,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -96,6 +115,22 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       return;
     }
     const pathname = requestUrl.pathname;
+
+    const staticAsset = STATIC_PAGES.get(pathname);
+    if (staticAsset) {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
+        return;
+      }
+      try {
+        const content = await readFile(path.join(__dirname, "..", "..", "dist", staticAsset.file), "utf8");
+        writeStatic(response, content, staticAsset.contentType);
+      } catch {
+        writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", "Page is unavailable"));
+      }
+      return;
+    }
 
     if (pathname === "/healthz") {
       if (request.method !== "GET") {
@@ -110,6 +145,8 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const isClinicLogin = pathname === "/api/clinic/login";
     const isHospitalLogin = pathname === "/api/hospital/login";
     const isHospitalReservations = pathname === "/api/hospital/reservations";
+    const isHospitalReservationSlots = pathname === "/api/hospital/reservation-slots";
+    const isClinicReservationSlots = pathname === "/api/clinic/reservation-slots";
     const isAdminLogin = pathname === "/api/admin/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
     const hospitalReservationItemPath = pathname.match(/^\/api\/hospital\/reservations\/([^/]+)$/);
@@ -144,6 +181,10 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         ? { handler: hospitalLoginHandler, methods: ["POST"], unavailableMessage: "Hospital login is unavailable" }
         : isHospitalReservationItem
           ? { handler: hospitalReservationsHandler, methods: ["PATCH"], unavailableMessage: "Hospital reservations are unavailable" }
+          : isHospitalReservationSlots
+            ? { handler: hospitalReservationSlotsHandler, methods: ["GET", "PUT"], unavailableMessage: "Hospital reservation slots are unavailable" }
+            : isClinicReservationSlots
+              ? { handler: clinicReservationSlotsHandler, methods: ["GET"], unavailableMessage: "Reservation slots are unavailable" }
           : isHospitalReservations
             ? { handler: hospitalReservationsHandler, methods: ["GET"], unavailableMessage: "Hospital reservations are unavailable" }
         : isAdminLogin

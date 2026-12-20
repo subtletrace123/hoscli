@@ -1,12 +1,6 @@
-const { isJapaneseNationalHoliday } = require("../calendar/is-japanese-national-holiday");
-
 const MAX_RESERVATION_DAYS_AHEAD = 30;
 const NEXT_DAY_RESERVATION_CUTOFF_JST = "21:30:00+09:00";
 const RESERVATION_CATEGORIES = new Set(["胃", "大腸", "胆嚢", "ヘルニア", "肛門", "乳腺", "その他"]);
-const BREAST_CATEGORY = "乳腺";
-const LIMITED_WEEKDAYS = new Set([2, 4]);
-const STANDARD_WEEKDAYS = new Set([1, 3, 5, 6]);
-const STANDARD_VISIT_TIMES = new Set(["09:30", "11:30"]);
 const TOKYO_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Tokyo",
   year: "numeric",
@@ -33,23 +27,14 @@ function japanDate(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function isAvailableReservationSlot(body, now) {
+function isWithinBookingWindow(visitDate, now) {
   const todayInJapan = japanDate(now);
   const today = Date.parse(`${todayInJapan}T00:00:00.000Z`);
-  const visitDay = Date.parse(`${body.visitDate}T00:00:00.000Z`);
+  const visitDay = Date.parse(`${visitDate}T00:00:00.000Z`);
   const daysAhead = (visitDay - today) / 86_400_000;
   if (daysAhead < 1 || daysAhead > MAX_RESERVATION_DAYS_AHEAD) return false;
   const nextDayCutoff = Date.parse(`${todayInJapan}T${NEXT_DAY_RESERVATION_CUTOFF_JST}`);
-  if (daysAhead === 1 && now.getTime() > nextDayCutoff) return false;
-
-  const weekday = new Date(visitDay).getUTCDay();
-  if (weekday === 0 || isJapaneseNationalHoliday(body.visitDate)) return false;
-
-  if (body.referralCategory === BREAST_CATEGORY) {
-    return LIMITED_WEEKDAYS.has(weekday) && body.visitTime === "09:30";
-  }
-  if (LIMITED_WEEKDAYS.has(weekday)) return body.visitTime === "09:30";
-  return STANDARD_WEEKDAYS.has(weekday) && STANDARD_VISIT_TIMES.has(body.visitTime);
+  return daysAhead !== 1 || now.getTime() <= nextDayCutoff;
 }
 
 function validateReservationSchedule(reservation, now) {
@@ -58,10 +43,14 @@ function validateReservationSchedule(reservation, now) {
     !isCalendarDate(reservation?.visitDate) ||
     typeof reservation?.visitTime !== "string" ||
     !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(reservation.visitTime) ||
-    !isAvailableReservationSlot(reservation, now)
+    !isWithinBookingWindow(reservation.visitDate, now)
   ) {
     throw invalidReservation();
   }
 }
 
-module.exports = { isCalendarDate, validateReservationSchedule };
+function isReservationCategory(value) {
+  return RESERVATION_CATEGORIES.has(value);
+}
+
+module.exports = { isCalendarDate, isReservationCategory, validateReservationSchedule };

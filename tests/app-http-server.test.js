@@ -46,6 +46,25 @@ test("HTTP server routes health and clinic login and serializes the secure respo
   assert.equal(receivedRequest.headers.cookie, "theme=dark");
 });
 
+test("HTTP server serves the clinic reservation and hospital slot pages", async (t) => {
+  const baseUrl = await startServer(t, { clinicLoginHandler: null });
+  const clinic = await fetch(`${baseUrl}/clinic/reservations/new`);
+  const hospital = await fetch(`${baseUrl}/hospital/reservation-slots`);
+  const styles = await fetch(`${baseUrl}/styles.css`);
+  const script = await fetch(`${baseUrl}/clinic-reservation.js`);
+
+  assert.equal(clinic.status, 200);
+  assert.match(clinic.headers.get("content-type"), /text\/html; charset=utf-8/i);
+  assert.match(await clinic.text(), /id="reservation-form"/);
+  assert.equal(hospital.status, 200);
+  assert.match(hospital.headers.get("content-type"), /text\/html; charset=utf-8/i);
+  assert.match(await hospital.text(), /id="slot-form"/);
+  assert.equal(styles.status, 200);
+  assert.match(styles.headers.get("content-type"), /text\/css; charset=utf-8/i);
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get("content-type"), /text\/javascript; charset=utf-8/i);
+});
+
 test("HTTP server routes admin calendar closure list, create, and delete operations", async (t) => {
   const received = [];
   const baseUrl = await startServer(t, {
@@ -177,6 +196,36 @@ test("HTTP server rejects cross-origin hospital reservation changes before the h
 
   assert.equal(response.status, 403);
   assert.equal(called, false);
+});
+
+test("HTTP server routes hospital slot configuration and clinic slot availability requests", async (t) => {
+  const received = [];
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalReservationSlotsHandler: async (request) => {
+      received.push(["hospital", request]);
+      return { status: 200, body: { slots: [] } };
+    },
+    clinicReservationSlotsHandler: async (request) => {
+      received.push(["clinic", request]);
+      return { status: 200, body: { slots: [] } };
+    },
+  });
+  const origin = new URL(baseUrl).origin;
+
+  const available = await fetch(`${baseUrl}/api/clinic/reservation-slots?date=2027-01-06`);
+  const configure = await fetch(`${baseUrl}/api/hospital/reservation-slots`, {
+    method: "PUT",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ visitDate: "2027-01-06", visitTime: "11:30", referralCategory: "大腸", capacity: 3 }),
+  });
+
+  assert.equal(available.status, 200);
+  assert.equal(configure.status, 200);
+  assert.deepEqual(received.map(([role, request]) => [role, request.method, request.query, request.body]), [
+    ["clinic", "GET", { date: "2027-01-06" }, undefined],
+    ["hospital", "PUT", {}, { visitDate: "2027-01-06", visitTime: "11:30", referralCategory: "大腸", capacity: 3 }],
+  ]);
 });
 
 test("HTTP server rejects cross-origin admin login requests before authentication", async (t) => {

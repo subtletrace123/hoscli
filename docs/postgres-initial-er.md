@@ -1,6 +1,6 @@
 # PostgreSQLスキーマ ER図
 
-この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0008_admin_totp_credentials.sql`](../migrations/0008_admin_totp_credentials.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
+この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0012_reservation_slot_capacity.sql`](../migrations/0012_reservation_slot_capacity.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
 
 ```mermaid
 erDiagram
@@ -70,6 +70,16 @@ erDiagram
         jsonb new_values
     }
 
+    RESERVATION_SLOTS {
+        date visit_date PK
+        time visit_time PK
+        text referral_category PK
+        integer capacity
+        integer reserved_count
+        uuid configured_by_account_id FK
+        timestamptz updated_at
+    }
+
     CALENDAR_EXCEPTIONS {
         date calendar_date PK
         text exception_type
@@ -92,6 +102,7 @@ erDiagram
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "has history"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
+    ACCOUNTS ||--o{ RESERVATION_SLOTS : "configures"
 ```
 
 ## 図の読み方・制約
@@ -103,6 +114,7 @@ erDiagram
 - `calendar_exceptions` は患者情報を含まない病院休診日一覧。RLS付きで読み取りを許可し、登録・解除は管理者ロールのトランザクションに限定する。
 - `admin_totp_credentials` は管理者アカウントごとに0件または1件のTOTP認証情報を持つ。秘密鍵は暗号化して保存し、復号鍵はAzure Key Vaultで管理する。アプリDBロールに登録・削除権限は与えず、アカウントIDで行を分離する。
 - `last_accepted_counter` は受理済みTOTPコードの時間カウンター。条件付きUPDATEで同じコードの再利用を防ぐ。
+- `reservation_slots` は日付・時刻・紹介区分ごとの定員と予約数を管理する。医院をまたぐ共通枠で、予約時の条件付きUPDATEにより定員超過を防ぐ。病院事務だけが定員を設定し、医院は残数のある枠だけを参照する。
 - 実DBへ適用する前に、PostgreSQLでマイグレーションを実行し、外部キー、制約、削除動作を検証する。
 
 保存期間、履歴の患者情報の最小化、取消後の保持方法は未決定。病院・運営責任者の確認後に決める。

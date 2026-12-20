@@ -157,7 +157,7 @@ test("hospital staff reschedules a confirmed reservation and records only reques
 
 test("hospital rescheduling rejects unavailable dates, closed days, and cancelled reservations", async (t) => {
   for (const scenario of [
-    { name: "unavailable weekday", previous: { status: "confirmed", referral_category: "大腸", patient_name: "Patient", birth_date: "1980-01-02" }, closed: false, body: { visitDate: "2027-01-03", visitTime: "09:30" }, status: 400 },
+    { name: "date outside booking window", previous: { status: "confirmed", referral_category: "大腸", patient_name: "Patient", birth_date: "1980-01-02" }, closed: false, body: { visitDate: "2027-02-10", visitTime: "09:30" }, status: 400 },
     { name: "hospital closed", previous: { status: "confirmed", referral_category: "大腸", patient_name: "Patient", birth_date: "1980-01-02" }, closed: true, body: { visitDate: "2027-01-05", visitTime: "09:30" }, status: 400 },
     { name: "already cancelled", previous: { status: "cancelled", referral_category: "大腸", patient_name: "Patient", birth_date: "1980-01-02" }, closed: false, body: { visitDate: "2027-01-05", visitTime: "09:30" }, status: 409 },
     { name: "missing reservation", previous: null, closed: false, body: { visitDate: "2027-01-05", visitTime: "09:30" }, status: 404 },

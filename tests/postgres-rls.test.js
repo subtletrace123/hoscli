@@ -46,7 +46,7 @@ test("every reservation operation sets the clinic RLS context transaction-locall
       assert.equal(calls[0].sql, "BEGIN");
       assert.equal(calls[1].sql, "SELECT set_config('app.clinic_id', $1, true)");
       assert.deepEqual(calls[1].parameters, ["clinic-1"]);
-      assert.match(calls[2].sql, queryPattern);
+      assert.match(calls.find(({ sql }) => queryPattern.test(sql))?.sql ?? "", queryPattern);
       if (name === "update") assert.ok(calls.some(({ sql }) => /UPDATE reservations/i.test(sql)));
       assert.equal(calls.at(-2).sql, "COMMIT");
       assert.equal(calls.at(-1).sql, "RELEASE");
