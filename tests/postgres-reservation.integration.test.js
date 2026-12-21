@@ -72,6 +72,15 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     );
     assert.equal(afterCancellation.rows[0].reserved_count, 4);
     await repository.create(reservationInput, clinicIds[1]);
+    const confirmedReservations = await repository.listForHospital({
+      visitDate: slotDate, referralCategory: category, status: "confirmed", limit: 100, offset: 0,
+    });
+    const cancelledReservations = await repository.listForHospital({
+      visitDate: slotDate, referralCategory: category, status: "cancelled", limit: 100, offset: 0,
+    });
+    assert.equal(confirmedReservations.length, 5);
+    assert.deepEqual(new Set(confirmedReservations.map(({ clinic_name }) => clinic_name)), new Set(["Synthetic Clinic A", "Synthetic Clinic B"]));
+    assert.equal(cancelledReservations.length, 1);
   } finally {
     await pool.query("DELETE FROM reservation_events WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);

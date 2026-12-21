@@ -1,6 +1,6 @@
 const { authorizeApiRequest } = require("../auth/authorize-api-request");
 const { parsePagination } = require("./create-clinic-reservations-handler");
-const { validateReservationSchedule } = require("./reservation-schedule");
+const { isCalendarDate, isReservationCategory, validateReservationSchedule } = require("./reservation-schedule");
 
 function reservationNotFound() {
   const error = new Error("Reservation not found");
@@ -20,6 +20,13 @@ function invalidReservation() {
   const error = new Error("Invalid reservation input");
   error.status = 400;
   error.code = "INVALID_RESERVATION";
+  return error;
+}
+
+function invalidQueryParameter() {
+  const error = new Error("Invalid reservation filter");
+  error.status = 400;
+  error.code = "INVALID_QUERY_PARAMETER";
   return error;
 }
 
@@ -81,8 +88,21 @@ function createHospitalReservationsHandler({ repository, calendarRepository, now
     }
 
     if (request.method !== "GET") throw methodNotAllowed();
-    const pagination = parsePagination(request?.query);
-    const reservations = await repository.listForHospital(pagination);
+    const query = request?.query ?? {};
+    const filters = parsePagination(query);
+    if (query.date !== undefined) {
+      if (!isCalendarDate(query.date)) throw invalidQueryParameter();
+      filters.visitDate = query.date;
+    }
+    if (query.category !== undefined) {
+      if (!isReservationCategory(query.category)) throw invalidQueryParameter();
+      filters.referralCategory = query.category;
+    }
+    if (query.status !== undefined) {
+      if (!["confirmed", "cancelled"].includes(query.status)) throw invalidQueryParameter();
+      filters.status = query.status;
+    }
+    const reservations = await repository.listForHospital(filters);
     return { status: 200, body: { reservations } };
   };
 }

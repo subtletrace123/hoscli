@@ -1,7 +1,15 @@
 const RESERVATIONS_BY_CLINIC_QUERY =
   "SELECT * FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
 const RESERVATIONS_FOR_HOSPITAL_QUERY =
-  "SELECT * FROM reservations ORDER BY visit_date, visit_time, id LIMIT $1 OFFSET $2";
+  `SELECT reservations.id, reservations.patient_name, reservations.referral_category,
+          reservations.visit_date, reservations.visit_time, reservations.status,
+          clinics.name AS clinic_name
+   FROM reservations JOIN clinics ON clinics.id = reservations.clinic_id
+   WHERE ($1::date IS NULL OR reservations.visit_date = $1)
+     AND ($2::text IS NULL OR reservations.referral_category = $2)
+     AND ($3::text IS NULL OR reservations.status = $3)
+   ORDER BY reservations.visit_date, reservations.visit_time, reservations.id
+   LIMIT $4 OFFSET $5`;
 const CREATE_RESERVATION_QUERY =
   "WITH next_number AS (INSERT INTO clinic_reservation_counters (clinic_id, last_number) VALUES ($1, 1) ON CONFLICT (clinic_id) DO UPDATE SET last_number = clinic_reservation_counters.last_number + 1, updated_at = now() RETURNING last_number) INSERT INTO reservations (clinic_id, reservation_number, patient_name, birth_date, phone_number, referral_category, visit_date, visit_time) SELECT $1, 'R-' || lpad(next_number.last_number::text, 6, '0'), $2, $3, $4, $5, $6, $7 FROM next_number RETURNING *";
 const RESERVATION_BY_ID_AND_CLINIC_QUERY =

@@ -9,6 +9,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
     await readFile("migrations/0006_calendar_exceptions.sql", "utf8"),
     await readFile("migrations/0007_admin_calendar_closure_management.sql", "utf8"),
     await readFile("migrations/0008_admin_totp_credentials.sql", "utf8"),
+    await readFile("migrations/0013_hospital_reservation_clinic_names.sql", "utf8"),
   ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
@@ -18,6 +19,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /GRANT SELECT, INSERT ON sessions TO hoscli_app/i);
   assert.match(migration, /GRANT UPDATE \(revoked_at\) ON sessions TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT ON reservations TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT \(id, name\) ON clinics TO hoscli_app/i);
   assert.match(migration, /GRANT UPDATE \(status\) ON reservations TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON clinic_reservation_counters TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON login_failure_states TO hoscli_app/i);
