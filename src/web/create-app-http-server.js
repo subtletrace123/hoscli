@@ -6,11 +6,17 @@ const { createSecurityHeaders } = require("./create-security-headers");
 const MAX_JSON_BODY_BYTES = 16 * 1024;
 const STATIC_PAGES = new Map([
   ["/", { file: "index.html", contentType: "text/html; charset=utf-8" }],
+  ["/clinic/login", { file: "index.html", contentType: "text/html; charset=utf-8" }],
+  ["/hospital/login", { file: "hospital-login.html", contentType: "text/html; charset=utf-8" }],
+  ["/clinic/password-change", { file: "clinic-password-change.html", contentType: "text/html; charset=utf-8" }],
   ["/clinic/reservations/new", { file: "clinic-reservation.html", contentType: "text/html; charset=utf-8" }],
   ["/hospital/reservation-slots", { file: "hospital-reservation-slots.html", contentType: "text/html; charset=utf-8" }],
   ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
   ["/clinic-reservation.js", { file: "clinic-reservation.js", contentType: "text/javascript; charset=utf-8" }],
   ["/hospital-reservation-slots.js", { file: "hospital-reservation-slots.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/clinic-login.js", { file: "clinic-login.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/hospital-login.js", { file: "hospital-login.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/clinic-password-change.js", { file: "clinic-password-change.js", contentType: "text/javascript; charset=utf-8" }],
 ]);
 
 function createHttpError(status, code, message) {
@@ -105,7 +111,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -143,6 +149,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     }
 
     const isClinicLogin = pathname === "/api/clinic/login";
+    const isClinicPasswordChange = pathname === "/api/clinic/password-change";
     const isHospitalLogin = pathname === "/api/hospital/login";
     const isHospitalReservations = pathname === "/api/hospital/reservations";
     const isHospitalReservationSlots = pathname === "/api/hospital/reservation-slots";
@@ -177,6 +184,8 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const isHospitalReservationItem = Boolean(hospitalReservationItemPath);
     const route = isClinicLogin
       ? { handler: clinicLoginHandler, methods: ["POST"], unavailableMessage: "Login is unavailable" }
+      : isClinicPasswordChange
+        ? { handler: passwordChangeHandler, methods: ["POST"], unavailableMessage: "Password change is unavailable" }
       : isHospitalLogin
         ? { handler: hospitalLoginHandler, methods: ["POST"], unavailableMessage: "Hospital login is unavailable" }
         : isHospitalReservationItem

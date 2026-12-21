@@ -46,13 +46,20 @@ test("HTTP server routes health and clinic login and serializes the secure respo
   assert.equal(receivedRequest.headers.cookie, "theme=dark");
 });
 
-test("HTTP server serves the clinic reservation and hospital slot pages", async (t) => {
+test("HTTP server serves the login, reservation, and slot pages with their assets", async (t) => {
   const baseUrl = await startServer(t, { clinicLoginHandler: null });
+  const clinicLogin = await fetch(`${baseUrl}/`);
+  const hospitalLogin = await fetch(`${baseUrl}/hospital/login`);
+  const passwordChange = await fetch(`${baseUrl}/clinic/password-change`);
   const clinic = await fetch(`${baseUrl}/clinic/reservations/new`);
   const hospital = await fetch(`${baseUrl}/hospital/reservation-slots`);
   const styles = await fetch(`${baseUrl}/styles.css`);
   const script = await fetch(`${baseUrl}/clinic-reservation.js`);
 
+  assert.equal(clinicLogin.status, 200);
+  assert.equal(hospitalLogin.status, 200);
+  assert.match(await hospitalLogin.text(), /id="hospital-login-form"/);
+  assert.match(await passwordChange.text(), /id="password-change-form"/);
   assert.equal(clinic.status, 200);
   assert.match(clinic.headers.get("content-type"), /text\/html; charset=utf-8/i);
   assert.match(await clinic.text(), /id="reservation-form"/);
@@ -260,6 +267,35 @@ test("HTTP server connects the clinic login handler and returns its secure sessi
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("set-cookie"), "__Host-session=session-http; Path=/; Secure; HttpOnly; SameSite=Lax");
   assert.deepEqual(await response.json(), { passwordChangeRequired: false });
+});
+
+test("HTTP server routes the password-change request and returns the rotated session cookie", async (t) => {
+  let received;
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    passwordChangeHandler: async (request) => {
+      received = request;
+      return {
+        status: 200,
+        setCookie: "__Host-session=rotated-session; Path=/; Secure; HttpOnly; SameSite=Lax",
+        body: {},
+      };
+    },
+  });
+  const response = await fetch(`${baseUrl}/api/clinic/password-change`, {
+    method: "POST",
+    headers: {
+      origin: new URL(baseUrl).origin,
+      cookie: "__Host-session=initial-password-session",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ newPassword: "StrongPass1!" }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("set-cookie"), /rotated-session/);
+  assert.deepEqual(received.body, { newPassword: "StrongPass1!" });
+  assert.equal(received.headers.cookie, "__Host-session=initial-password-session");
 });
 
 test("HTTP server routes clinic reservation GET and POST requests to the authenticated handler", async (t) => {

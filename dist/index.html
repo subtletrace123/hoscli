@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HosCli｜医院ログイン</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <main class="login-shell">
@@ -23,7 +23,7 @@
         <h2>ログイン</h2>
         <p class="lead">医院単位で発行されたIDとパスワードを入力してください。<br>ログイン後は自院の予約情報のみ利用できます。</p>
         <form id="login-form" novalidate>
-          <div class="field"><label for="clinic-id">医院ID</label><input id="clinic-id" name="clinicId" type="text" autocomplete="username" placeholder="例：clinic-001" required></div>
+          <div class="field"><label for="clinic-id">医院ログインID</label><input id="clinic-id" name="loginId" type="text" autocomplete="username" placeholder="例：clinic-001" required></div>
           <div class="field"><div class="label-row"><label for="password">パスワード</label><a href="#support">お困りの方</a></div><div class="password-wrap"><input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="64" placeholder="パスワードを入力" required><button id="toggle-password" type="button" aria-label="パスワードを表示">表示</button></div></div>
           <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
           <button class="submit-button" type="submit">自院予約へログイン</button>
@@ -34,23 +34,7 @@
       </div>
     </section>
   </main>
-  <script>
-    const form = document.querySelector('#login-form');
-    const password = document.querySelector('#password');
-    const toggle = document.querySelector('#toggle-password');
-    const message = document.querySelector('#form-message');
-    toggle.addEventListener('click', () => {
-      const visible = password.type === 'text';
-      password.type = visible ? 'password' : 'text';
-      toggle.textContent = visible ? '表示' : '非表示';
-      toggle.setAttribute('aria-label', visible ? 'パスワードを表示' : 'パスワードを隠す');
-    });
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      message.className = 'form-message';
-      if (!form.checkValidity()) { message.textContent = '医院IDとパスワードを入力してください。'; message.classList.add('error'); form.reportValidity(); return; }
-      message.textContent = 'ログイン処理を開始します。'; message.classList.add('success');
-    });
-  </script>
+  <p class="support"><a href="/hospital/login">病院事務ログイン</a></p>
+  <script src="/clinic-login.js" defer></script>
 </body>
 </html>

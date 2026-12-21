@@ -16,6 +16,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.hospitalReservationSlotsHandler, null);
   assert.equal(runtime.clinicReservationSlotsHandler, null);
+  assert.equal(runtime.passwordChangeHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
@@ -37,6 +38,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
   assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.hospitalReservationSlotsHandler, null);
   assert.equal(runtime.clinicReservationSlotsHandler, null);
+  assert.equal(runtime.passwordChangeHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
   await runtime.close();
@@ -81,6 +83,7 @@ test("clinic login runtime uses PostgreSQL auth-state repositories in production
   });
 
   assert.equal(typeof runtime.clinicLoginHandler, "function");
+  assert.equal(typeof runtime.passwordChangeHandler, "function");
   assert.equal(typeof runtime.adminLoginHandler, "function");
   assert.equal(typeof runtime.adminCalendarClosuresHandler, "function");
   await assert.rejects(

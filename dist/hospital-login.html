@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>病院事務ログイン｜HosCli</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="login-shell">
+    <section class="brand-panel" aria-label="HosCliの案内">
+      <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <p class="eyebrow">HOSPITAL STAFF PORTAL</p>
+      <h1>HosCli</h1>
+      <p class="brand-copy">病院事務向け<br>予約管理システム</p>
+      <p class="brand-footer">Secure access for hospital staff</p>
+    </section>
+    <section class="form-panel">
+      <div class="form-wrap">
+        <div class="mobile-brand">HosCli</div>
+        <p class="eyebrow form-eyebrow">病院事務アカウント</p>
+        <h2>ログイン</h2>
+        <p class="lead">病院事務アカウントのログインIDとパスワードを入力してください。</p>
+        <form id="hospital-login-form">
+          <div class="field"><label for="hospital-login-id">ログインID</label><input id="hospital-login-id" name="loginId" type="text" autocomplete="username" required></div>
+          <div class="field"><label for="hospital-password">パスワード</label><input id="hospital-password" name="password" type="password" autocomplete="current-password" required></div>
+          <p id="hospital-login-message" class="form-message" role="status" aria-live="polite"></p>
+          <button class="submit-button" type="submit">病院事務としてログイン</button>
+        </form>
+        <p class="support"><a href="/clinic/login">医院ログインへ</a></p>
+      </div>
+    </section>
+  </main>
+  <script src="/hospital-login.js" defer></script>
+</body>
+</html>
