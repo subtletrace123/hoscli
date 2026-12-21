@@ -9,6 +9,7 @@ const server = createAppHttpServer({
   hospitalReservationsHandler: runtime.hospitalReservationsHandler,
   hospitalReservationSlotsHandler: runtime.hospitalReservationSlotsHandler,
   clinicReservationSlotsHandler: runtime.clinicReservationSlotsHandler,
+  passwordChangeHandler: runtime.passwordChangeHandler,
   adminLoginHandler: runtime.adminLoginHandler,
   clinicReservationsHandler: runtime.clinicReservationsHandler,
   adminCalendarClosuresHandler: runtime.adminCalendarClosuresHandler,

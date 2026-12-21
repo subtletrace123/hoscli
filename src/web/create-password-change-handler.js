@@ -1,5 +1,6 @@
 const { authorizeApiRequest } = require("../auth/authorize-api-request");
 const { changeClinicPassword } = require("../auth/change-clinic-password");
+const { createSecureResponse } = require("./create-secure-response");
 
 function createPasswordChangeHandler(options) {
   const { changePassword, ...dependencies } = options;
@@ -14,7 +15,7 @@ function createPasswordChangeHandler(options) {
           dependencies,
           request.changedAt,
         );
-    return { status: 200, body: { session } };
+    return { ...createSecureResponse(session.id), body: {} };
   };
 }
 

@@ -17,6 +17,8 @@ const { createHospitalReservationsHandler } = require("./create-hospital-reserva
 const { createHospitalReservationSlotsHandler, createClinicReservationSlotsHandler } = require("./create-reservation-slots-handlers");
 const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
+const { createPasswordChangeHandler } = require("./create-password-change-handler");
+const { createSecureSessionId } = require("../auth/create-secure-session-id");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
 const { createAdminTotpVerifier } = require("../auth/create-admin-totp-verifier");
 
@@ -31,7 +33,7 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, hospitalReservationSlotsHandler: null, clinicReservationSlotsHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, hospitalReservationSlotsHandler: null, clinicReservationSlotsHandler: null, passwordChangeHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
@@ -41,6 +43,9 @@ function createClinicLoginRuntime(options = {}) {
   const auditEventRepository = createSqlAuditEventRepository(pool);
   const loginFailureStateRepository = createSqlLoginFailureStateRepository(pool);
   const passwordVerifier = options.passwordVerifier ?? createPasswordHasher();
+  const passwordHasher = options.passwordHasher ?? (
+    typeof passwordVerifier.hash === "function" ? passwordVerifier : createPasswordHasher()
+  );
   const configuredTotpEncryptionKey = options.adminTotpEncryptionKey ?? environment.ADMIN_TOTP_ENCRYPTION_KEY;
   const totpEncryptionKey = typeof configuredTotpEncryptionKey === "string"
     && configuredTotpEncryptionKey.trim() !== ""
@@ -113,6 +118,15 @@ function createClinicLoginRuntime(options = {}) {
     }),
     { sessionRepository, accountRepository, clock },
   );
+  const passwordChangeHandler = createSessionAwareHandler(
+    createPasswordChangeHandler({
+      accountRepository,
+      passwordHasher,
+      sessionRepository,
+      sessionIdGenerator: options.sessionIdGenerator ?? createSecureSessionId,
+    }),
+    { sessionRepository, accountRepository, clock },
+  );
   const adminCalendarClosuresHandler = createSessionAwareHandler(
     createCalendarClosureHandler({
       repository: createSqlCalendarRepository(pool),
@@ -127,6 +141,7 @@ function createClinicLoginRuntime(options = {}) {
     hospitalReservationsHandler,
     hospitalReservationSlotsHandler,
     clinicReservationSlotsHandler,
+    passwordChangeHandler,
     adminLoginHandler,
     clinicReservationsHandler,
     adminCalendarClosuresHandler,

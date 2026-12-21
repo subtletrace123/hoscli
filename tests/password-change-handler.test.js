@@ -30,7 +30,9 @@ test("password_change API updates the password and returns the new session", asy
     body: { newPassword: "NewPass1!" },
   });
 
-  assert.deepEqual(response, { status: 200, body: { session: nextSession } });
+  assert.equal(response.status, 200);
+  assert.equal(response.setCookie, "__Host-session=session-2; Path=/; Secure; HttpOnly; SameSite=Lax");
+  assert.deepEqual(response.body, {});
   assert.deepEqual(received, [[session, "NewPass1!"]]);
 });
 
@@ -84,8 +86,8 @@ test("handler uses the real password-change service when dependencies are suppli
 
   const response = await handler({ session, body: { newPassword: "NewPass1!" } });
   assert.equal(response.status, 200);
-  assert.equal(response.body.session.id, "session-2");
-  assert.equal(response.body.session.access, undefined);
+  assert.equal(response.setCookie, "__Host-session=session-2; Path=/; Secure; HttpOnly; SameSite=Lax");
+  assert.deepEqual(response.body, {});
 });
 
 test("invalid new password is reported as a bad request", async () => {
