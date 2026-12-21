@@ -85,8 +85,17 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     assert.deepEqual(visible.rows.map(({ id }) => id), [reservationA]);
 
     await client.query("SELECT set_config('app.actor_role', $1, true)", ["hospital_staff"]);
-    const hospitalVisible = await client.query("SELECT id FROM reservations ORDER BY id");
+    const hospitalVisible = await client.query(
+      "SELECT id FROM reservations WHERE clinic_id IN ($1, $2) ORDER BY id",
+      [clinicA, clinicB],
+    );
     assert.deepEqual(hospitalVisible.rows.map(({ id }) => id).sort(), [reservationA, reservationB].sort());
+    const visibleClinicName = await client.query(
+      `SELECT clinics.name AS clinic_name FROM reservations
+       JOIN clinics ON clinics.id = reservations.clinic_id WHERE reservations.id = $1`,
+      [reservationA],
+    );
+    assert.deepEqual(visibleClinicName.rows, [{ clinic_name: "RLS test A" }]);
     const hospitalReschedule = await client.query(
       "UPDATE reservations SET visit_date = '2027-01-06', visit_time = '11:30' WHERE id = $1 AND status = 'confirmed' RETURNING id",
       [reservationB],

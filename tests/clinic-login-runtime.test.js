@@ -249,7 +249,7 @@ test("hospital reservation runtime requires a hospital session and sets the hosp
   const client = {
     async query(sql, parameters = []) {
       sqlCalls.push({ sql, parameters });
-      if (/SELECT \* FROM reservations ORDER BY/i.test(sql)) return { rows: [reservation] };
+      if (/SELECT reservations\.id, reservations\.patient_name[\s\S]*FROM reservations JOIN clinics/i.test(sql)) return { rows: [reservation] };
       return { rows: [] };
     },
     release() {},
@@ -278,7 +278,7 @@ test("hospital reservation runtime requires a hospital session and sets the hosp
 
   assert.deepEqual(response, { status: 200, body: { reservations: [reservation] } });
   assert.ok(sqlCalls.some(({ sql, parameters }) => sql === "SELECT set_config('app.actor_role', $1, true)" && parameters[0] === "hospital_staff"));
-  assert.ok(sqlCalls.some(({ sql, parameters }) => /SELECT \* FROM reservations ORDER BY/i.test(sql) && parameters.length === 2));
+  assert.ok(sqlCalls.some(({ sql, parameters }) => /SELECT reservations\.id, reservations\.patient_name[\s\S]*FROM reservations JOIN clinics/i.test(sql) && parameters.length === 5));
   await runtime.close();
 });
 

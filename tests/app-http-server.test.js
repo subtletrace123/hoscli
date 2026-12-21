@@ -53,6 +53,7 @@ test("HTTP server serves the login, reservation, and slot pages with their asset
   const passwordChange = await fetch(`${baseUrl}/clinic/password-change`);
   const clinic = await fetch(`${baseUrl}/clinic/reservations/new`);
   const hospital = await fetch(`${baseUrl}/hospital/reservation-slots`);
+  const hospitalReservations = await fetch(`${baseUrl}/hospital/reservations`);
   const styles = await fetch(`${baseUrl}/styles.css`);
   const script = await fetch(`${baseUrl}/clinic-reservation.js`);
 
@@ -66,6 +67,8 @@ test("HTTP server serves the login, reservation, and slot pages with their asset
   assert.equal(hospital.status, 200);
   assert.match(hospital.headers.get("content-type"), /text\/html; charset=utf-8/i);
   assert.match(await hospital.text(), /id="slot-form"/);
+  assert.equal(hospitalReservations.status, 200);
+  assert.match(await hospitalReservations.text(), /id="reservations-table"/);
   assert.equal(styles.status, 200);
   assert.match(styles.headers.get("content-type"), /text\/css; charset=utf-8/i);
   assert.equal(script.status, 200);

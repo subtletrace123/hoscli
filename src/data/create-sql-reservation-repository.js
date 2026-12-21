@@ -77,7 +77,13 @@ function createSqlReservationRepository(db) {
       const limit = pagination.limit ?? 100;
       const offset = pagination.offset ?? 0;
       return withHospitalRlsScope(db, async (client) => {
-        const result = await client.query(RESERVATIONS_FOR_HOSPITAL_QUERY, [limit, offset]);
+        const result = await client.query(RESERVATIONS_FOR_HOSPITAL_QUERY, [
+          pagination.visitDate ?? null,
+          pagination.referralCategory ?? null,
+          pagination.status ?? null,
+          limit,
+          offset,
+        ]);
         return result.rows;
       });
     },

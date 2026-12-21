@@ -25,10 +25,28 @@ test("hospital reservation list uses a transaction-local hospital role and bound
   assert.equal(calls[0].sql, "BEGIN");
   assert.equal(calls[1].sql, "SELECT set_config('app.actor_role', $1, true)");
   assert.deepEqual(calls[1].parameters, ["hospital_staff"]);
-  assert.match(calls[2].sql, /SELECT \* FROM reservations ORDER BY visit_date, visit_time, id LIMIT \$1 OFFSET \$2/i);
-  assert.deepEqual(calls[2].parameters, [25, 50]);
+  assert.match(calls[2].sql, /SELECT reservations\.id, reservations\.patient_name[\s\S]*FROM reservations JOIN clinics/i);
+  assert.match(calls[2].sql, /LIMIT \$4 OFFSET \$5/i);
+  assert.deepEqual(calls[2].parameters, [null, null, null, 25, 50]);
   assert.equal(calls.at(-2).sql, "COMMIT");
   assert.equal(calls.at(-1).sql, "RELEASE");
+});
+
+test("hospital reservation query binds optional filters before bounded pagination", async () => {
+  const { calls, pool } = createPool();
+  const repository = createSqlReservationRepository(pool);
+
+  await repository.listForHospital({
+    visitDate: "2027-06-14", referralCategory: "大腸", status: "confirmed", limit: 20, offset: 40,
+  });
+
+  assert.match(calls[2].sql, /visit_date = \$1/i);
+  assert.match(calls[2].sql, /referral_category = \$2/i);
+  assert.match(calls[2].sql, /status = \$3/i);
+  assert.match(calls[2].sql, /LIMIT \$4 OFFSET \$5/i);
+  assert.match(calls[2].sql, /reservations\.patient_name/i);
+  assert.doesNotMatch(calls[2].sql, /birth_date|phone_number/i);
+  assert.deepEqual(calls[2].parameters, ["2027-06-14", "大腸", "confirmed", 20, 40]);
 });
 
 test("hospital reservation list RLS policy permits only hospital staff reads", async () => {

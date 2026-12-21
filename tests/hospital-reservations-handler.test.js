@@ -21,6 +21,41 @@ test("hospital staff can list reservations across clinics with bounded paginatio
   assert.deepEqual(calls, [[{ limit: 20, offset: 40 }]]);
 });
 
+test("hospital reservation list validates and forwards date, category, status, and pagination filters", async () => {
+  const calls = [];
+  const handler = createHospitalReservationsHandler({
+    repository: { async listForHospital(...args) { calls.push(args); return []; } },
+  });
+
+  await handler({
+    method: "GET",
+    session: { accountId: "staff-1", role: "hospital_staff" },
+    query: { date: "2027-06-14", category: "大腸", status: "confirmed", limit: "20", offset: "40" },
+  });
+
+  assert.deepEqual(calls, [[{
+    limit: 20, offset: 40, visitDate: "2027-06-14", referralCategory: "大腸", status: "confirmed",
+  }]]);
+});
+
+test("hospital reservation list rejects malformed filters before repository access", async (t) => {
+  for (const [name, query] of [
+    ["date", { date: "2027-02-30" }],
+    ["category", { category: "unknown" }],
+    ["status", { status: "pending" }],
+  ]) await t.test(name, async () => {
+    let called = false;
+    const handler = createHospitalReservationsHandler({
+      repository: { async listForHospital() { called = true; return []; } },
+    });
+    await assert.rejects(
+      handler({ method: "GET", session: { accountId: "staff-1", role: "hospital_staff" }, query }),
+      (error) => error.status === 400 && error.code === "INVALID_QUERY_PARAMETER",
+    );
+    assert.equal(called, false);
+  });
+});
+
 test("only hospital staff can list cross-clinic reservations", async (t) => {
   for (const role of ["clinic", "admin"]) await t.test(role, async () => {
     let called = false;

@@ -27,12 +27,13 @@ test('医院ログイン画面に必要な入力と初期パスワード案内�
   new Script(clinicScript);
 });
 
-test('病院事務ログインはAPI認証後に予約枠設定へ進む', () => {
+test('病院事務ログインはAPI認証後に予約管理へ進む', () => {
   assert.match(hospitalPage, /name="loginId"/);
   assert.match(hospitalPage, /name="password"/);
   assert.match(hospitalPage, /src="\/hospital-login\.js"/);
   assert.match(hospitalScript, /api\/hospital\/login/);
-  assert.match(hospitalScript, /hospital\/reservation-slots/);
+  assert.match(hospitalScript, /hospital\/reservations/);
+  assert.doesNotMatch(hospitalScript, /hospital\/reservation-slots/);
   assert.match(hospitalScript, /credentials:\s*'same-origin'/);
   new Script(hospitalScript);
 });

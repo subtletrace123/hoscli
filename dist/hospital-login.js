@@ -14,7 +14,7 @@ form.addEventListener('submit', async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message ?? 'ログインできませんでした。');
-    window.location.assign('/hospital/reservation-slots');
+    window.location.assign('/hospital/reservations');
   } catch (error) {
     message.textContent = error.message;
     message.classList.add('error');
