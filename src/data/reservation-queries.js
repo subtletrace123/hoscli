@@ -1,5 +1,5 @@
 const RESERVATIONS_BY_CLINIC_QUERY =
-  "SELECT id, patient_name, referral_category, visit_date::text AS visit_date, visit_time, status FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
+  "SELECT id, reservation_number, patient_name, referral_category, visit_date::text AS visit_date, visit_time, status FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
 const RESERVATIONS_FOR_HOSPITAL_QUERY =
   `SELECT reservations.id, reservations.patient_name, reservations.referral_category,
           reservations.visit_date::text AS visit_date, reservations.visit_time, reservations.status,

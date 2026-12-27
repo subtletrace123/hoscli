@@ -12,7 +12,7 @@ const {
 test("医院別予約一覧クエリを定数で管理する", () => {
   assert.match(
     RESERVATIONS_BY_CLINIC_QUERY,
-    /SELECT\s+id,\s*patient_name,\s*referral_category,\s*visit_date::text\s+AS\s+visit_date,\s*visit_time,\s*status\s+FROM\s+reservations\s+WHERE\s+clinic_id\s*=\s*\$1/i,
+    /SELECT\s+id,\s*reservation_number,\s*patient_name,\s*referral_category,\s*visit_date::text\s+AS\s+visit_date,\s*visit_time,\s*status\s+FROM\s+reservations\s+WHERE\s+clinic_id\s*=\s*\$1/i,
   );
   assert.doesNotMatch(RESERVATIONS_BY_CLINIC_QUERY, /birth_date|phone_number/i);
 });

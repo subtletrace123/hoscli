@@ -3,6 +3,16 @@ const message = document.querySelector('#reservation-message');
 const previousButton = document.querySelector('#previous-page');
 const nextButton = document.querySelector('#next-page');
 const pageLabel = document.querySelector('#page-label');
+const reprintTicket = document.querySelector('#reservation-reprint-ticket');
+const reprintTicketFields = {
+  reservationNumber: document.querySelector('#reprint-reservation-number'),
+  patientName: document.querySelector('#reprint-patient-name'),
+  referralCategory: document.querySelector('#reprint-referral-category'),
+  visitDate: document.querySelector('#reprint-visit-date'),
+  visitTime: document.querySelector('#reprint-visit-time'),
+};
+const printReprintTicketButton = document.querySelector('#print-reprint-ticket');
+const closeReprintTicketButton = document.querySelector('#close-reprint-ticket');
 const PAGE_SIZE = 25;
 let offset = 0;
 
@@ -61,6 +71,22 @@ function addRescheduleForm(cell, reservation, visitDate, visitTime) {
   cell.append(form);
 }
 
+function addReprintButton(cell, reservation, visitDate, visitTime) {
+  if (reservation.status !== 'confirmed') return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = '予約票を再印刷';
+  button.addEventListener('click', () => {
+    reprintTicketFields.reservationNumber.textContent = reservation.reservation_number ?? '';
+    reprintTicketFields.patientName.textContent = reservation.patient_name;
+    reprintTicketFields.referralCategory.textContent = reservation.referral_category;
+    reprintTicketFields.visitDate.textContent = visitDate;
+    reprintTicketFields.visitTime.textContent = visitTime;
+    reprintTicket.hidden = false;
+  });
+  cell.append(button);
+}
+
 function renderReservations(reservations) {
   body.replaceChildren();
   for (const reservation of reservations) {
@@ -78,6 +104,7 @@ function renderReservations(reservations) {
     appendCell(row, reservation.status === 'cancelled' ? '取消済み' : '予約中');
     const actionCell = document.createElement('td');
     addRescheduleForm(actionCell, reservation, visitDate, visitTime);
+    addReprintButton(actionCell, reservation, visitDate, visitTime);
     row.append(actionCell);
     body.append(row);
   }
@@ -117,6 +144,10 @@ previousButton.addEventListener('click', () => {
 nextButton.addEventListener('click', () => {
   offset += PAGE_SIZE;
   loadReservations();
+});
+printReprintTicketButton.addEventListener('click', () => window.print());
+closeReprintTicketButton.addEventListener('click', () => {
+  reprintTicket.hidden = true;
 });
 
 loadReservations();

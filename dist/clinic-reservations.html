@@ -8,20 +8,37 @@
 </head>
 <body>
   <main class="reservation-page clinic-reservation-page">
-    <header class="reservation-header">
+    <header class="reservation-header screen-only">
       <div><p class="eyebrow form-eyebrow">医院アカウント</p><h1>自院の予約一覧</h1><p class="lead">予約日時や病院からの取消状況を確認できます。</p></div>
       <a href="/clinic/reservations/new">新しい予約を登録</a>
     </header>
-    <p id="reservation-message" class="form-message" role="status" aria-live="polite"></p>
-    <div class="table-scroll">
+    <p id="reservation-message" class="form-message screen-only" role="status" aria-live="polite"></p>
+    <div class="table-scroll screen-only">
       <table id="reservations-table">
         <thead><tr><th>来院日</th><th>時間</th><th>患者氏名</th><th>紹介区分</th><th>状態</th><th>日時変更</th></tr></thead>
         <tbody id="reservations-body"></tbody>
       </table>
     </div>
-    <nav class="pagination" aria-label="予約一覧ページ">
+    <nav class="pagination screen-only" aria-label="予約一覧ページ">
       <button id="previous-page" type="button" disabled>前へ</button><span id="page-label">1ページ</span><button id="next-page" type="button" disabled>次へ</button>
     </nav>
+    <section id="reservation-reprint-ticket" class="reservation-ticket" hidden aria-labelledby="reprint-ticket-title">
+      <h2 id="reprint-ticket-title">患者向け予約案内</h2>
+      <p>最新の予約内容です。印刷して患者さんへお渡しください。</p>
+      <dl>
+        <div><dt>予約番号</dt><dd id="reprint-reservation-number"></dd></div>
+        <div><dt>患者氏名</dt><dd id="reprint-patient-name"></dd></div>
+        <div><dt>紹介区分</dt><dd id="reprint-referral-category"></dd></div>
+        <div><dt>来院日</dt><dd id="reprint-visit-date"></dd></div>
+        <div><dt>来院時刻</dt><dd id="reprint-visit-time"></dd></div>
+      </dl>
+      <p class="ticket-note">来院時刻は受付にお越しいただく時刻です。診察開始時刻ではありません。</p>
+      <p class="ticket-note">来院時は紹介状と、この印刷した予約案内をお持ちください。</p>
+      <div class="ticket-actions no-print">
+        <button id="print-reprint-ticket" class="submit-button" type="button">予約案内を印刷</button>
+        <button id="close-reprint-ticket" type="button">一覧へ戻る</button>
+      </div>
+    </section>
   </main>
   <script src="/clinic-reservations.js" defer></script>
 </body>
