@@ -3,6 +3,15 @@ const categoryInput = document.querySelector('#referral-category');
 const timeInput = document.querySelector('#visit-time');
 const form = document.querySelector('#reservation-form');
 const message = document.querySelector('#form-message');
+const completion = document.querySelector('#reservation-completion');
+const printButton = document.querySelector('#print-reservation');
+const ticketFields = {
+  reservationNumber: document.querySelector('#ticket-reservation-number'),
+  patientName: document.querySelector('#ticket-patient-name'),
+  referralCategory: document.querySelector('#ticket-referral-category'),
+  visitDate: document.querySelector('#ticket-visit-date'),
+  visitTime: document.querySelector('#ticket-visit-time'),
+};
 let slotRequest = 0;
 
 async function loadSlots() {
@@ -35,6 +44,7 @@ async function loadSlots() {
 
 dateInput.addEventListener('change', loadSlots);
 categoryInput.addEventListener('change', loadSlots);
+printButton.addEventListener('click', () => window.print());
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   message.className = 'form-message';
@@ -49,10 +59,16 @@ form.addEventListener('submit', async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message ?? '予約を登録できませんでした。');
-    message.textContent = '予約を登録しました。';
+    const saved = data.reservation;
+    ticketFields.reservationNumber.textContent = saved.reservation_number;
+    ticketFields.patientName.textContent = saved.patient_name ?? body.patientName;
+    ticketFields.referralCategory.textContent = saved.referral_category ?? body.referralCategory;
+    ticketFields.visitDate.textContent = body.visitDate;
+    ticketFields.visitTime.textContent = body.visitTime;
+    form.hidden = true;
+    completion.hidden = false;
+    message.textContent = '予約を登録しました。下の予約案内を印刷してください。';
     message.classList.add('success');
-    form.reset();
-    timeInput.disabled = true;
   } catch (error) {
     message.textContent = error.message;
     message.classList.add('error');
