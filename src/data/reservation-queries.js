@@ -1,8 +1,8 @@
 const RESERVATIONS_BY_CLINIC_QUERY =
-  "SELECT id, patient_name, referral_category, visit_date, visit_time, status FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
+  "SELECT id, patient_name, referral_category, visit_date::text AS visit_date, visit_time, status FROM reservations WHERE clinic_id = $1 ORDER BY visit_date, visit_time, id LIMIT $2 OFFSET $3";
 const RESERVATIONS_FOR_HOSPITAL_QUERY =
   `SELECT reservations.id, reservations.patient_name, reservations.referral_category,
-          reservations.visit_date, reservations.visit_time, reservations.status,
+          reservations.visit_date::text AS visit_date, reservations.visit_time, reservations.status,
           clinics.name AS clinic_name
    FROM reservations JOIN clinics ON clinics.id = reservations.clinic_id
    WHERE ($1::date IS NULL OR reservations.visit_date = $1)
@@ -18,7 +18,7 @@ const RESERVATION_BY_ID_QUERY = "SELECT * FROM reservations WHERE id = $1";
 const UPDATE_RESERVATION_STATUS_QUERY =
   "UPDATE reservations SET status = $1 WHERE id = $2 AND clinic_id = $3 RETURNING *";
 const RESCHEDULE_RESERVATION_QUERY =
-  "UPDATE reservations SET visit_date = $1, visit_time = $2 WHERE id = $3 AND clinic_id = $4 AND status = 'confirmed' RETURNING *";
+  "UPDATE reservations SET visit_date = $1, visit_time = $2 WHERE id = $3 AND clinic_id = $4 AND status = 'confirmed' RETURNING id, clinic_id, referral_category, visit_date::text AS visit_date, visit_time, status";
 
 module.exports = {
   RESERVATIONS_BY_CLINIC_QUERY,

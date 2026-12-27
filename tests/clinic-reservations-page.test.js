@@ -56,8 +56,63 @@ test("clinic reservation page renders API data as text and shows cancellation st
   const rows = nodes.get("#reservations-body").children;
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].children.map(({ textContent }) => textContent), [
-    "2098-01-02", "10:30", "<img src=x>", "test", "取消済み",
+    "2098-01-02", "10:30", "<img src=x>", "test", "取消済み", "",
   ]);
   assert.match(requests[0].url, /\/api\/clinic\/reservations\?/);
   assert.equal(requests[0].options.credentials, "same-origin");
+});
+
+test("clinic reservation form sends the selected date and time and reloads the list", async () => {
+  const script = await readFile("dist/clinic-reservations.js", "utf8");
+  const nodes = new Map();
+  const makeNode = () => ({
+    children: [], listeners: {}, textContent: "", disabled: false,
+    classList: { add() {} },
+    append(...children) { this.children.push(...children); },
+    replaceChildren() { this.children = []; },
+    addEventListener(type, listener) { this.listeners[type] = listener; },
+  });
+  for (const selector of ["#reservations-body", "#reservation-message", "#previous-page", "#next-page", "#page-label"]) {
+    nodes.set(selector, makeNode());
+  }
+  const requests = [];
+  const reservation = {
+    id: "reservation-1", visit_date: "2027-01-05", visit_time: "09:30:00",
+    patient_name: "Synthetic Patient", referral_category: "大腸", status: "confirmed",
+  };
+  const document = {
+    querySelector(selector) { return nodes.get(selector); },
+    createElement() { return makeNode(); },
+  };
+  new Script(script).runInNewContext({
+    document,
+    URLSearchParams,
+    fetch: async (url, options = {}) => {
+      requests.push({ url, options });
+      if (options.method === "PATCH") return { ok: true, async json() { return { reservation }; } };
+      return { ok: true, async json() { return { reservations: [reservation] }; } };
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const form = nodes.get("#reservations-body").children[0].children[5].children[0];
+  const dateInput = form.children[0].children[0];
+  const timeInput = form.children[1].children[0];
+  dateInput.value = "2027-01-06";
+  timeInput.value = "11:30";
+  await form.listeners.submit({ preventDefault() {} });
+
+  const patch = requests.find(({ options }) => options.method === "PATCH");
+  assert.match(patch.url, /\/api\/clinic\/reservations\/reservation-1$/);
+  assert.deepEqual(JSON.parse(patch.options.body), { visitDate: "2027-01-06", visitTime: "11:30" });
+  assert.equal(requests.filter(({ options }) => !options.method).length, 2);
+  assert.equal(nodes.get("#reservation-message").textContent, "予約日時を変更しました。");
+});
+
+test("clinic reservation page can submit a reschedule for a listed reservation", async () => {
+  const script = await readFile("dist/clinic-reservations.js", "utf8");
+  assert.match(script, /method:\s*'PATCH'/);
+  assert.match(script, /visitDate/);
+  assert.match(script, /visitTime/);
+  assert.match(script, /api\/clinic\/reservations\//);
 });

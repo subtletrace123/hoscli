@@ -357,6 +357,101 @@ test("clinic reservation API patches only status and uses the session clinic", a
   ]);
 });
 
+test("clinic reservation API reschedules a confirmed reservation in its own clinic", async () => {
+  const reservationId = "2b79e8c1-36b6-4612-903d-b1c9f5f4c014";
+  const calls = [];
+  const updated = { id: reservationId, clinic_id: "clinic-1", visit_date: "2027-01-05", visit_time: "11:30" };
+  const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:00:00.000Z"),
+    calendarRepository: { async isHospitalClosed() { return false; } },
+    repository: {
+      async findById(...args) {
+        calls.push(["find", ...args]);
+        return { id: reservationId, clinic_id: "clinic-1", referral_category: "大腸", status: "confirmed" };
+      },
+      async rescheduleForClinic(...args) { calls.push(["reschedule", ...args]); return updated; },
+    },
+  });
+
+  const response = await handler({
+    method: "PATCH",
+    reservationId,
+    session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
+    body: { visitDate: "2027-01-05", visitTime: "11:30" },
+  });
+
+  assert.deepEqual(response, { status: 200, body: { reservation: updated } });
+  assert.deepEqual(calls, [
+    ["find", reservationId, "clinic-1"],
+    ["reschedule", reservationId, { visitDate: "2027-01-05", visitTime: "11:30" }, "clinic-1", { role: "clinic", accountId: "account-1" }],
+  ]);
+});
+
+test("clinic reservation API rejects reschedule fields outside the allowed date and time", async () => {
+  let called = false;
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById() { called = true; return { referral_category: "大腸", status: "confirmed" }; },
+      async rescheduleForClinic() { called = true; },
+    },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "PATCH",
+      reservationId: "2b79e8c1-36b6-4612-903d-b1c9f5f4c014",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: { visitDate: "2027-01-05", visitTime: "11:30", clinicId: "clinic-2" },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+  );
+  assert.equal(called, false);
+});
+
+test("clinic reservation API rejects rescheduling a cancelled reservation", async () => {
+  let changed = false;
+  const handler = createClinicReservationsHandler({
+    repository: {
+      async findById() { return { referral_category: "大腸", status: "cancelled" }; },
+      async rescheduleForClinic() { changed = true; },
+    },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "PATCH",
+      reservationId: "2b79e8c1-36b6-4612-903d-b1c9f5f4c014",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: { visitDate: "2027-01-05", visitTime: "11:30" },
+    }),
+    (error) => error.status === 409 && error.code === "RESERVATION_NOT_RESCHEDULABLE",
+  );
+  assert.equal(changed, false);
+});
+
+test("clinic reservation API rejects rescheduling into a hospital closure", async () => {
+  let changed = false;
+  const handler = createClinicReservationsHandler({
+    now: () => new Date("2027-01-01T12:00:00.000Z"),
+    calendarRepository: { async isHospitalClosed() { return true; } },
+    repository: {
+      async findById() { return { referral_category: "大腸", status: "confirmed" }; },
+      async rescheduleForClinic() { changed = true; },
+    },
+  });
+
+  await assert.rejects(
+    handler({
+      method: "PATCH",
+      reservationId: "2b79e8c1-36b6-4612-903d-b1c9f5f4c014",
+      session: { role: "clinic", clinicId: "clinic-1" },
+      body: { visitDate: "2027-01-05", visitTime: "11:30" },
+    }),
+    (error) => error.status === 400 && error.code === "INVALID_RESERVATION",
+  );
+  assert.equal(changed, false);
+});
+
 test("clinic reservation API rejects invalid status before repository access", async () => {
   let called = false;
   const handler = createClinicReservationsHandler({

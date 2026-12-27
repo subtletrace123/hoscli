@@ -15,6 +15,8 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
   const hospitalStaffId = randomUUID();
   const slotDate = "2027-02-10";
   const slotTime = "09:30";
+  const rescheduleDate = "2027-02-11";
+  const rescheduleTime = "10:00";
   const category = "胃";
 
   try {
@@ -34,6 +36,11 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       `INSERT INTO reservation_slots (visit_date, visit_time, referral_category, capacity, configured_by_account_id)
        VALUES ($1, $2, $3, 5, $4)`,
       [slotDate, slotTime, category, hospitalStaffId],
+    );
+    await pool.query(
+      `INSERT INTO reservation_slots (visit_date, visit_time, referral_category, capacity, configured_by_account_id)
+       VALUES ($1, $2, $3, 1, $4)`,
+      [rescheduleDate, rescheduleTime, category, hospitalStaffId],
     );
 
     const repository = createSqlReservationRepository(pool);
@@ -60,11 +67,41 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       repository.create(reservationInput, clinicIds[1]),
       (error) => error.code === "RESERVATION_SLOT_UNAVAILABLE" && error.status === 409,
     );
+    const rescheduled = await repository.rescheduleForClinic(
+      created[0].id,
+      { visitDate: rescheduleDate, visitTime: rescheduleTime },
+      clinicIds[0],
+      { role: "clinic" },
+    );
+    assert.equal(rescheduled.visit_date, rescheduleDate);
+    assert.equal(String(rescheduled.visit_time).slice(0, 5), rescheduleTime);
+    const rescheduleEvent = await pool.query(
+      "SELECT previous_values, new_values, changed_by_role FROM reservation_events WHERE reservation_id = $1 AND event_type = 'rescheduled'",
+      [created[0].id],
+    );
+    assert.deepEqual(rescheduleEvent.rows[0], {
+      previous_values: { visitDate: slotDate, visitTime: slotTime },
+      new_values: { visitDate: rescheduleDate, visitTime: rescheduleTime },
+      changed_by_role: "clinic",
+    });
+    await assert.rejects(
+      repository.rescheduleForClinic(
+        created[1].id,
+        { visitDate: rescheduleDate, visitTime: rescheduleTime },
+        clinicIds[0],
+      ),
+      (error) => error.code === "RESERVATION_SLOT_UNAVAILABLE" && error.status === 409,
+    );
+    const afterFullSlotAttempt = await pool.query(
+      "SELECT visit_date::text AS visit_date FROM reservations WHERE id = $1",
+      [created[1].id],
+    );
+    assert.equal(afterFullSlotAttempt.rows[0].visit_date, slotDate);
     const slot = await pool.query(
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
       [slotDate, slotTime, category],
     );
-    assert.equal(slot.rows[0].reserved_count, 5);
+    assert.equal(slot.rows[0].reserved_count, 4);
     await repository.update(created[0].id, { status: "cancelled" }, clinicIds[0]);
     const afterCancellation = await pool.query(
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
@@ -76,7 +113,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       visitDate: slotDate, referralCategory: category, status: "confirmed", limit: 100, offset: 0,
     });
     const cancelledReservations = await repository.listForHospital({
-      visitDate: slotDate, referralCategory: category, status: "cancelled", limit: 100, offset: 0,
+      referralCategory: category, status: "cancelled", limit: 100, offset: 0,
     });
     assert.equal(confirmedReservations.length, 5);
     assert.deepEqual(new Set(confirmedReservations.map(({ clinic_name }) => clinic_name)), new Set(["Synthetic Clinic A", "Synthetic Clinic B"]));
@@ -86,6 +123,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinic_reservation_counters WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [slotDate, slotTime, category]);
+    await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [rescheduleDate, rescheduleTime, category]);
     await pool.query("DELETE FROM accounts WHERE id = $1", [hospitalStaffId]);
     await pool.query("DELETE FROM clinics WHERE id = ANY($1::uuid[])", [clinicIds]);
     await pool.end();
