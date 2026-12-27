@@ -72,6 +72,13 @@ function invalidReservationStatus() {
   return error;
 }
 
+function reservationConflict() {
+  const error = new Error("Reservation cannot be rescheduled");
+  error.status = 409;
+  error.code = "RESERVATION_NOT_RESCHEDULABLE";
+  return error;
+}
+
 function isReservationId(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
@@ -90,6 +97,30 @@ function createClinicReservationsHandler({ repository, calendarRepository, now =
       }
 
       if (request.method === "PATCH") {
+        const body = request.body;
+        if (body && typeof body === "object" && (Object.hasOwn(body, "visitDate") || Object.hasOwn(body, "visitTime"))) {
+          if (Array.isArray(body) || Object.keys(body).length !== 2
+            || !Object.hasOwn(body, "visitDate") || !Object.hasOwn(body, "visitTime")) {
+            throw invalidReservation();
+          }
+          const previous = await repository.findById(request.reservationId, session.clinicId);
+          if (previous === null || previous === undefined) throw reservationNotFound();
+          if (previous.status !== "confirmed") throw reservationConflict();
+          const changes = { visitDate: body.visitDate, visitTime: body.visitTime };
+          validateReservationSchedule({
+            referralCategory: previous.referral_category ?? previous.referralCategory,
+            ...changes,
+          }, now());
+          if (await calendarRepository?.isHospitalClosed(changes.visitDate)) throw invalidReservation();
+          const reservation = await repository.rescheduleForClinic(
+            request.reservationId,
+            changes,
+            session.clinicId,
+            { role: session.role, accountId: session.accountId },
+          );
+          if (reservation === null) throw reservationConflict();
+          return { status: 200, body: { reservation } };
+        }
         const status = request.body?.status;
         if (!["confirmed", "cancelled"].includes(status)) throw invalidReservationStatus();
         const reservation = await updateClinicReservation(

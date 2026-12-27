@@ -184,6 +184,12 @@ test("hospital reschedule grants only the required reservation columns", async (
   assert.doesNotMatch(migration, /GRANT UPDATE ON reservations/i);
 });
 
+test("rescheduled is an allowed reservation event type in the follow-up migration", async () => {
+  const migration = await readFile("migrations/0014_rescheduled_reservation_event_type.sql", "utf8");
+  assert.match(migration, /DROP CONSTRAINT reservation_events_event_type_check/i);
+  assert.match(migration, /CHECK \(event_type IN \([^)]*'rescheduled'[^)]*\)\)/i);
+});
+
 test("hospital reschedule rolls back when its history event cannot be written", async () => {
   const calls = [];
   const previous = {
@@ -208,6 +214,122 @@ test("hospital reschedule rolls back when its history event cannot be written", 
     /history insert failed/,
   );
 
+  assert.equal(calls.at(-2).sql, "ROLLBACK");
+  assert.equal(calls.at(-1).sql, "RELEASE");
+});
+
+test("clinic reschedule scopes the locked reservation, slot counters, and event to the session clinic", async () => {
+  const calls = [];
+  const previous = {
+    id: "reservation-1", clinic_id: "clinic-1", status: "confirmed", referral_category: "大腸",
+    visit_date: new Date("2027-01-02T00:00:00.000Z"), visit_time: "09:30:00",
+  };
+  const updated = { ...previous, visit_date: new Date("2027-01-06T00:00:00.000Z"), visit_time: "11:30:00" };
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
+      if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [updated] };
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); },
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  const result = await repository.rescheduleForClinic(
+    "reservation-1",
+    { visitDate: "2027-01-06", visitTime: "11:30" },
+    "clinic-1",
+    { role: "clinic", accountId: "account-1" },
+  );
+
+  assert.deepEqual(result, updated);
+  assert.equal(calls[1].sql, "SELECT set_config('app.clinic_id', $1, true)");
+  assert.deepEqual(calls[1].parameters, ["clinic-1"]);
+  assert.match(calls[2].sql, /WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i);
+  assert.deepEqual(calls[2].parameters, ["reservation-1", "clinic-1"]);
+  assert.deepEqual(calls[3].parameters, ["2027-01-06", "11:30", "大腸"]);
+  assert.deepEqual(calls[4].parameters, [previous.visit_date, previous.visit_time, "大腸"]);
+  assert.deepEqual(calls[5].parameters, ["2027-01-06", "11:30", "reservation-1", "clinic-1"]);
+  const event = calls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
+  assert.deepEqual(event.parameters.slice(0, 5), ["reservation-1", "clinic-1", "rescheduled", "clinic", "account-1"]);
+  assert.deepEqual(JSON.parse(event.parameters[5]), { visitDate: "2027-01-02", visitTime: "09:30" });
+  assert.deepEqual(JSON.parse(event.parameters[6]), { visitDate: "2027-01-06", visitTime: "11:30" });
+});
+
+test("clinic reschedule leaves cancelled or missing reservations unchanged", async (t) => {
+  for (const [name, previous] of [
+    ["missing", null],
+    ["cancelled", { id: "reservation-1", clinic_id: "clinic-1", status: "cancelled" }],
+  ]) await t.test(name, async () => {
+    const calls = [];
+    const client = {
+      async query(sql, parameters = []) {
+        calls.push({ sql, parameters });
+        if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) {
+          return { rows: previous ? [previous] : [] };
+        }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+    const result = await repository.rescheduleForClinic(
+      "reservation-1", { visitDate: "2027-01-06", visitTime: "11:30" }, "clinic-1",
+    );
+
+    assert.equal(result, null);
+    assert.equal(calls.some(({ sql }) => /UPDATE reservation_slots|UPDATE reservations|INSERT INTO reservation_events/i.test(sql)), false);
+  });
+});
+
+test("clinic reschedule returns unchanged reservations without moving slot counts or writing history", async () => {
+  const previous = {
+    id: "reservation-1", clinic_id: "clinic-1", status: "confirmed", referral_category: "大腸",
+    visit_date: new Date("2027-01-02T00:00:00.000Z"), visit_time: "09:30:00",
+  };
+  const calls = [];
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  assert.equal(await repository.rescheduleForClinic(
+    "reservation-1", { visitDate: "2027-01-02", visitTime: "09:30" }, "clinic-1",
+  ), previous);
+  assert.equal(calls.some(({ sql }) => /UPDATE reservation_slots|UPDATE reservations|INSERT INTO reservation_events/i.test(sql)), false);
+});
+
+test("clinic reschedule rolls back slot and reservation changes when history cannot be written", async () => {
+  const calls = [];
+  const previous = {
+    id: "reservation-1", clinic_id: "clinic-1", status: "confirmed", referral_category: "大腸",
+    visit_date: "2027-01-02", visit_time: "09:30:00",
+  };
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
+      if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [{ ...previous, visit_date: "2027-01-06", visit_time: "11:30:00" }] };
+      if (/INSERT INTO reservation_events/i.test(sql)) throw new Error("history insert failed");
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); },
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  await assert.rejects(
+    repository.rescheduleForClinic("reservation-1", { visitDate: "2027-01-06", visitTime: "11:30" }, "clinic-1"),
+    /history insert failed/,
+  );
   assert.equal(calls.at(-2).sql, "ROLLBACK");
   assert.equal(calls.at(-1).sql, "RELEASE");
 });
