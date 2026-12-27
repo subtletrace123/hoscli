@@ -11,7 +11,7 @@ test("initial password change page posts the new password and returns to reserva
   assert.match(page, /name="newPassword"/);
   assert.match(page, /minlength="8"/);
   assert.match(script, /api\/clinic\/password-change/);
-  assert.match(script, /clinic\/reservations\/new/);
+  assert.match(script, /clinic\/reservations(?:'|\")/);
   assert.match(script, /credentials:\s*'same-origin'/);
   new Script(script);
 });

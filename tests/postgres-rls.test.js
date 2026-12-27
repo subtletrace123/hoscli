@@ -31,7 +31,7 @@ test("every reservation operation sets the clinic RLS context transaction-locall
   };
   const operations = [
     ["create", (repository) => repository.create(reservation, "clinic-1"), /INSERT INTO reservations/i],
-    ["list", (repository) => repository.list("clinic-1"), /SELECT \* FROM reservations/i],
+    ["list", (repository) => repository.list("clinic-1"), /SELECT id, patient_name, referral_category, visit_date, visit_time, status FROM reservations/i],
     ["findById", (repository) => repository.findById("reservation-1", "clinic-1"), /SELECT \* FROM reservations/i],
     ["update", (repository) => repository.update("reservation-1", { status: "cancelled" }, "clinic-1"), /SELECT \* FROM reservations/i],
   ];
@@ -55,7 +55,7 @@ test("every reservation operation sets the clinic RLS context transaction-locall
 });
 
 test("reservation repository rolls back and releases the client after a scoped query fails", async () => {
-  const { calls, pool } = createPool({ failOn: /SELECT \* FROM reservations WHERE clinic_id = \$1/ });
+  const { calls, pool } = createPool({ failOn: /SELECT id, patient_name, referral_category, visit_date, visit_time, status FROM reservations WHERE clinic_id = \$1/ });
   const repository = createSqlReservationRepository(pool);
 
   await assert.rejects(repository.list("clinic-1"), /query failed/);

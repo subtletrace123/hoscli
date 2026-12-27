@@ -14,7 +14,7 @@ form.addEventListener('submit', async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message ?? 'パスワードを変更できませんでした。');
-    window.location.assign('/clinic/reservations/new');
+    window.location.assign('/clinic/reservations');
   } catch (error) {
     message.textContent = error.message;
     message.classList.add('error');

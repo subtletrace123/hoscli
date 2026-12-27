@@ -27,7 +27,7 @@ form.addEventListener('submit', async (event) => {
       window.location.assign('/clinic/password-change');
       return;
     }
-    window.location.assign('/clinic/reservations/new');
+    window.location.assign('/clinic/reservations');
   } catch (error) {
     message.textContent = error.message;
     message.classList.add('error');
