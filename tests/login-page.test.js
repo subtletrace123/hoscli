@@ -22,7 +22,7 @@ test('医院ログイン画面に必要な入力と初期パスワード案内�
   assert.match(clinicScript, /api\/clinic\/login/);
   assert.match(clinicScript, /passwordChangeRequired/);
   assert.match(clinicScript, /clinic\/password-change/);
-  assert.match(clinicScript, /clinic\/reservations\/new/);
+  assert.match(clinicScript, /clinic\/reservations(?:'|\")/);
   assert.match(clinicScript, /credentials:\s*'same-origin'/);
   new Script(clinicScript);
 });

@@ -188,7 +188,7 @@ test("clinic login runtime connects validated clinic sessions to the RLS-scoped 
   const client = {
     async query(sql, parameters = []) {
       sqlCalls.push({ sql, parameters });
-      if (/SELECT \* FROM reservations/i.test(sql)) return { rows: [reservation] };
+      if (/FROM reservations WHERE clinic_id = \$1/i.test(sql)) return { rows: [reservation] };
       return { rows: [] };
     },
     release() {},
