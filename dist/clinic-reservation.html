@@ -26,7 +26,24 @@
         <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
         <button class="submit-button" type="submit">予約を登録</button>
       </form>
-      <p><a href="/">ログイン画面へ</a></p>
+      <section id="reservation-completion" class="reservation-ticket" hidden aria-labelledby="reservation-completion-title">
+        <h2 id="reservation-completion-title">予約が確定しました</h2>
+        <p id="reservation-confirmation-message" class="form-message success" role="status">以下の予約案内を印刷して患者さんへお渡しください。</p>
+        <dl>
+          <div><dt>予約番号</dt><dd id="ticket-reservation-number"></dd></div>
+          <div><dt>患者氏名</dt><dd id="ticket-patient-name"></dd></div>
+          <div><dt>紹介区分</dt><dd id="ticket-referral-category"></dd></div>
+          <div><dt>来院日</dt><dd id="ticket-visit-date"></dd></div>
+          <div><dt>来院時刻</dt><dd id="ticket-visit-time"></dd></div>
+        </dl>
+        <p class="ticket-note">来院時刻は受付にお越しいただく時刻です。診察開始時刻ではありません。</p>
+        <p class="ticket-note">来院時は紹介状と、この印刷した予約案内をお持ちください。</p>
+        <div class="ticket-actions no-print">
+          <button id="print-reservation" class="submit-button" type="button">予約案内を印刷</button>
+          <a href="/clinic/reservations">自院の予約一覧へ</a>
+        </div>
+      </section>
+      <p class="no-print"><a href="/">ログイン画面へ</a></p>
     </div>
   </main>
   <script src="/clinic-reservation.js" defer></script>
