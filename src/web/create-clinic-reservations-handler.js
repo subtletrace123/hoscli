@@ -83,6 +83,13 @@ function isReservationId(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
+function invalidIdempotencyKey() {
+  const error = new Error("A valid idempotency key is required");
+  error.status = 400;
+  error.code = "INVALID_IDEMPOTENCY_KEY";
+  return error;
+}
+
 function createClinicReservationsHandler({ repository, calendarRepository, now = () => new Date() }) {
   return async function clinicReservationsHandler(request) {
     const session = authorizeApiRequest(request?.session, "clinic");
@@ -148,13 +155,15 @@ function createClinicReservationsHandler({ repository, calendarRepository, now =
       const body = request.body;
       validateReservation(body, now());
       if (await calendarRepository?.isHospitalClosed(body.visitDate)) throw invalidReservation();
+      const idempotencyKey = request.headers?.["idempotency-key"];
+      if (!isReservationId(idempotencyKey)) throw invalidIdempotencyKey();
       const reservation = {};
       for (const field of ["patientName", "birthDate", "phoneNumber", "referralCategory", "visitDate", "visitTime"]) {
         if (Object.hasOwn(body, field)) reservation[field] = body[field];
       }
       return {
         status: 201,
-        body: { reservation: await repository.create(reservation, session.clinicId, { role: session.role, accountId: session.accountId }) },
+        body: { reservation: await repository.create(reservation, session.clinicId, { role: session.role, accountId: session.accountId }, idempotencyKey) },
       };
     }
 

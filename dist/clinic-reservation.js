@@ -13,6 +13,7 @@ const ticketFields = {
   visitTime: document.querySelector('#ticket-visit-time'),
 };
 let slotRequest = 0;
+let pendingCreate = null;
 
 async function loadSlots() {
   const requestNumber = ++slotRequest;
@@ -51,11 +52,16 @@ form.addEventListener('submit', async (event) => {
   if (!form.reportValidity()) return;
   const body = Object.fromEntries(new FormData(form));
   if (!body.phoneNumber) delete body.phoneNumber;
+  const requestBody = JSON.stringify(body);
+  if (!pendingCreate || pendingCreate.body !== requestBody) {
+    pendingCreate = { body: requestBody, key: crypto.randomUUID() };
+  }
+  const idempotencyKey = pendingCreate.key;
 
   try {
     const response = await fetch('/api/clinic/reservations', {
       method: 'POST', credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', 'Idempotency-Key': idempotencyKey }, body: requestBody,
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message ?? '予約を登録できませんでした。');
@@ -67,6 +73,7 @@ form.addEventListener('submit', async (event) => {
     ticketFields.visitTime.textContent = body.visitTime;
     form.hidden = true;
     completion.hidden = false;
+    pendingCreate = null;
     message.textContent = '予約を登録しました。下の予約案内を印刷してください。';
     message.classList.add('success');
   } catch (error) {
