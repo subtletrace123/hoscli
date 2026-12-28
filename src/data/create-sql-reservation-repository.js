@@ -2,6 +2,7 @@ const {
   RESERVATIONS_BY_CLINIC_QUERY,
   RESERVATIONS_FOR_HOSPITAL_QUERY,
   CREATE_RESERVATION_QUERY,
+  RESERVATION_BY_IDEMPOTENCY_KEY_QUERY,
   RESERVATION_BY_ID_AND_CLINIC_QUERY,
   RESERVATION_BY_ID_QUERY,
   UPDATE_RESERVATION_STATUS_QUERY,
@@ -26,6 +27,22 @@ function timeOnly(value) {
   return String(value).slice(0, 5);
 }
 
+function idempotencyConflict() {
+  const error = new Error("Idempotency key was already used for a different reservation");
+  error.status = 409;
+  error.code = "IDEMPOTENCY_KEY_REUSED";
+  return error;
+}
+
+function matchesReservation(existing, requested) {
+  return existing.patient_name === requested.patientName
+    && dateOnly(existing.birth_date) === requested.birthDate
+    && (existing.phone_number ?? null) === (requested.phoneNumber ?? null)
+    && existing.referral_category === requested.referralCategory
+    && dateOnly(existing.visit_date) === requested.visitDate
+    && timeOnly(existing.visit_time) === requested.visitTime;
+}
+
 async function insertReservationEvent(client, {
   reservationId,
   clinicId,
@@ -45,10 +62,21 @@ async function insertReservationEvent(client, {
 
 function createSqlReservationRepository(db) {
   return {
-    async create(reservation, clinicId, actor = {}) {
+    async create(reservation, clinicId, actor = {}, idempotencyKey = null) {
       return withClinicRlsScope(db, clinicId, async (client) => {
+        if (idempotencyKey !== null) {
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))",
+            [clinicId, idempotencyKey],
+          );
+          const existing = await queryOne(client, RESERVATION_BY_IDEMPOTENCY_KEY_QUERY, [clinicId, idempotencyKey]);
+          if (existing) {
+            if (!matchesReservation(existing, reservation)) throw idempotencyConflict();
+            return existing;
+          }
+        }
         await reserveSlot(client, reservation);
-        const created = await queryOne(client, CREATE_RESERVATION_QUERY, [
+        const parameters = [
           clinicId,
           reservation.patientName,
           reservation.birthDate,
@@ -56,7 +84,9 @@ function createSqlReservationRepository(db) {
           reservation.referralCategory,
           reservation.visitDate,
           reservation.visitTime,
-        ]);
+          idempotencyKey,
+        ];
+        const created = await queryOne(client, CREATE_RESERVATION_QUERY, parameters);
         await insertReservationEvent(client, {
           reservationId: created.id,
           clinicId,

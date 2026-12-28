@@ -325,7 +325,10 @@ test("HTTP server routes clinic reservation GET and POST requests to the authent
   });
   const create = await fetch(`${baseUrl}/api/clinic/reservations`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin, cookie: "__Host-session=session-1" },
+    headers: {
+      "content-type": "application/json", "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1",
+      origin, cookie: "__Host-session=session-1",
+    },
     body: JSON.stringify({ patientName: "Synthetic Patient" }),
   });
 
@@ -336,6 +339,7 @@ test("HTTP server routes clinic reservation GET and POST requests to the authent
   assert.deepEqual(received.map(({ method }) => method), ["GET", "POST"]);
   assert.deepEqual(received[0].query, { limit: "20", offset: "40" });
   assert.equal(received[1].body.patientName, "Synthetic Patient");
+  assert.equal(received[1].headers["idempotency-key"], "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1");
 });
 
 test("HTTP server returns 503 when clinic reservation database access is unavailable", async (t) => {

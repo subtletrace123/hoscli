@@ -52,9 +52,27 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       visitDate: slotDate,
       visitTime: slotTime,
     };
-    const created = await Promise.all(
-      Array.from({ length: 5 }, () => repository.create(reservationInput, clinicIds[0])),
+    const idempotencyKey = randomUUID();
+    const retried = await Promise.all(
+      Array.from({ length: 3 }, () => repository.create(
+        reservationInput, clinicIds[0], { role: "clinic" }, idempotencyKey,
+      )),
     );
+    assert.equal(new Set(retried.map(({ id }) => id)).size, 1);
+    const reusedKeyConflict = { ...reservationInput, patientName: "Different Synthetic Patient" };
+    await assert.rejects(
+      repository.create(reusedKeyConflict, clinicIds[0], { role: "clinic" }, idempotencyKey),
+      (error) => error.code === "IDEMPOTENCY_KEY_REUSED" && error.status === 409,
+    );
+    const keyedEventCount = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM reservation_events WHERE reservation_id = $1 AND event_type = 'created'",
+      [retried[0].id],
+    );
+    assert.equal(keyedEventCount.rows[0].count, 1);
+
+    const created = [retried[0], ...await Promise.all(
+      Array.from({ length: 4 }, () => repository.create(reservationInput, clinicIds[0])),
+    )];
 
     assert.deepEqual(
       created.map((reservation) => reservation.reservation_number).sort(),

@@ -72,7 +72,7 @@ test("clinic reservation API accepts dates and times selected from hospital-conf
       repository: { async create() { called = true; return {}; } },
     });
     const response = await handler({
-      method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body,
+      method: "POST", headers: { "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1" }, session: { role: "clinic", clinicId: "clinic-1" }, body,
     });
     assert.equal(response.status, 201);
     assert.equal(called, true);
@@ -120,7 +120,7 @@ test("clinic reservation API accepts next-day bookings through 21:30 JST", async
       repository: { async create() { return {}; } },
     });
     const response = await handler({
-      method: "POST", session: { role: "clinic", clinicId: "clinic-1" }, body,
+      method: "POST", headers: { "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1" }, session: { role: "clinic", clinicId: "clinic-1" }, body,
     });
     assert.equal(response.status, 201);
   });
@@ -133,6 +133,7 @@ test("clinic reservation API does not apply the next-day cutoff to later dates",
   });
   const response = await handler({
     method: "POST",
+    headers: { "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1" },
     session: { role: "clinic", clinicId: "clinic-1" },
     body: {
       patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
@@ -151,6 +152,7 @@ test("clinic reservation API accepts a public holiday when a hospital slot exist
 
   const response = await handler({
       method: "POST",
+      headers: { "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1" },
       session: { role: "clinic", clinicId: "clinic-1" },
       body: {
         patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "胃",
@@ -205,6 +207,7 @@ test("clinic reservation API creates a reservation for the session clinic", asyn
   const response = await handler({
     method: "POST",
     session: { accountId: "account-1", role: "clinic", clinicId: "clinic-1" },
+    headers: { "idempotency-key": "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1" },
     clinicId: "clinic-2",
     body,
   });
@@ -213,7 +216,29 @@ test("clinic reservation API creates a reservation for the session clinic", asyn
   assert.deepEqual(calls, [[{
     patientName: body.patientName, birthDate: body.birthDate, referralCategory: body.referralCategory,
     visitDate: body.visitDate, visitTime: body.visitTime,
-  }, "clinic-1", { role: "clinic", accountId: "account-1" }]]);
+  }, "clinic-1", { role: "clinic", accountId: "account-1" }, "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1"]]);
+});
+
+test("clinic reservation API requires a UUID idempotency key for creates", async (t) => {
+  const body = {
+    patientName: "Synthetic Patient", birthDate: "1980-01-02", referralCategory: "\u5927\u8178",
+    visitDate: "2027-01-05", visitTime: "09:30",
+  };
+  for (const [name, key] of [["missing", undefined], ["malformed", "retry-1"]]) await t.test(name, async () => {
+    let called = false;
+    const handler = createClinicReservationsHandler({
+      now: () => new Date("2027-01-01T12:00:00.000Z"),
+      repository: { async create() { called = true; } },
+    });
+    await assert.rejects(
+      handler({
+        method: "POST", session: { role: "clinic", clinicId: "clinic-1" },
+        headers: key === undefined ? {} : { "idempotency-key": key }, body,
+      }),
+      (error) => error.status === 400 && error.code === "INVALID_IDEMPOTENCY_KEY",
+    );
+    assert.equal(called, false);
+  });
 });
 
 test("clinic reservation API rejects missing or malformed reservation fields before database access", async (t) => {

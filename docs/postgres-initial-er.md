@@ -39,6 +39,7 @@ erDiagram
         uuid id PK
         uuid clinic_id FK
         text reservation_number UK "unique per clinic"
+        uuid idempotency_key UK "unique per clinic when present"
         text patient_name
         date birth_date
         text phone_number "optional"
