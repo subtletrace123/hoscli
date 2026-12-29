@@ -65,6 +65,7 @@ test("hospital cancellation scopes update and history to the reservation clinic"
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
       if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations/i.test(sql)) return { rows: [updated] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 41 }] };
       return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE" }); },
@@ -81,9 +82,13 @@ test("hospital cancellation scopes update and history to the reservation clinic"
   assert.deepEqual(calls[3].parameters, ["clinic-1"]);
   assert.deepEqual(calls[4].parameters, ["cancelled", "reservation-1", "clinic-1"]);
   const event = calls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
+  assert.match(event.sql, /RETURNING id/i);
   assert.deepEqual(event.parameters.slice(0, 5), ["reservation-1", "clinic-1", "cancelled", "hospital_staff", "staff-1"]);
   assert.deepEqual(JSON.parse(event.parameters[5]), { status: "confirmed" });
   assert.deepEqual(JSON.parse(event.parameters[6]), { status: "cancelled" });
+  const notification = calls.find(({ sql }) => /INSERT INTO clinic_notifications/i.test(sql));
+  assert.deepEqual(notification.parameters, ["clinic-1", "reservation-1", 41, "reservation_cancelled"]);
+  assert.match(notification.sql, /INSERT INTO clinic_notifications[\s\S]*reservation_event_id/i);
   assert.equal(calls.at(-2).sql, "COMMIT");
   assert.equal(calls.at(-1).sql, "RELEASE");
 });
@@ -109,6 +114,31 @@ test("hospital cancellation does not update or duplicate history for missing or 
     assert.deepEqual(result, previous);
     assert.equal(calls.some(({ sql }) => /UPDATE reservations|INSERT INTO reservation_events/i.test(sql)), false);
   });
+});
+
+test("hospital cancellation rolls back when its clinic notification cannot be written", async () => {
+  const calls = [];
+  const previous = { id: "reservation-1", clinic_id: "clinic-1", status: "confirmed" };
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservations/i.test(sql)) return { rows: [{ ...previous, status: "cancelled" }] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 41 }] };
+      if (/INSERT INTO clinic_notifications/i.test(sql)) throw new Error("notification insert failed");
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  await assert.rejects(
+    repository.cancelForHospital("reservation-1", { role: "hospital_staff", accountId: "staff-1" }),
+    /notification insert failed/,
+  );
+
+  assert.equal(calls.at(-1).sql, "ROLLBACK");
+  assert.equal(calls.some(({ sql }) => sql === "COMMIT"), false);
 });
 
 test("hospital cancellation RLS permits hospital staff updates only", async () => {

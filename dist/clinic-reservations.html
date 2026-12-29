@@ -13,6 +13,12 @@
       <a href="/clinic/reservations/new">新しい予約を登録</a>
     </header>
     <p id="reservation-message" class="form-message screen-only" role="status" aria-live="polite"></p>
+    <section id="clinic-notifications" class="screen-only" aria-labelledby="clinic-notifications-title">
+      <h2 id="clinic-notifications-title">お知らせ</h2>
+      <p id="notifications-message" class="form-message" role="status" aria-live="polite"></p>
+      <ul id="notifications-list" class="clinic-notifications-list"></ul>
+      <p id="notifications-empty">新しいお知らせはありません。</p>
+    </section>
     <div class="table-scroll screen-only">
       <table id="reservations-table">
         <thead><tr><th>来院日</th><th>時間</th><th>患者氏名</th><th>紹介区分</th><th>状態</th><th>日時変更</th></tr></thead>

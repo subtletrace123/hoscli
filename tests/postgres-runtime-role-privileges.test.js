@@ -10,6 +10,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
     await readFile("migrations/0007_admin_calendar_closure_management.sql", "utf8"),
     await readFile("migrations/0008_admin_totp_credentials.sql", "utf8"),
     await readFile("migrations/0013_hospital_reservation_clinic_names.sql", "utf8"),
+    await readFile("migrations/0016_clinic_notifications.sql", "utf8"),
   ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
@@ -25,12 +26,16 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON login_failure_states TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT ON audit_logs TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT ON reservation_events TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT, INSERT ON clinic_notifications TO hoscli_app/i);
+  assert.match(migration, /GRANT UPDATE \(acknowledged_at\) ON clinic_notifications TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT \(id\) ON reservation_events TO hoscli_app/i);
+  assert.doesNotMatch(migration, /GRANT\s+UPDATE\s+ON clinic_notifications/i);
   assert.match(migration, /GRANT SELECT ON calendar_exceptions TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT, DELETE ON calendar_exceptions TO hoscli_app/i);
   assert.doesNotMatch(migration, /GRANT\s+UPDATE[^;]*ON calendar_exceptions/i);
   assert.match(migration, /GRANT SELECT \(account_id, secret_ciphertext, last_accepted_counter\),\s+UPDATE \(last_accepted_counter\) ON admin_totp_credentials TO hoscli_app/i);
   assert.doesNotMatch(migration, /GRANT\s+(?:INSERT|DELETE|TRUNCATE)[^;]*ON admin_totp_credentials/i);
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+CREATE/i);
-  assert.doesNotMatch(migration, /GRANT\s+(?:SELECT|UPDATE|DELETE|ALL\s+PRIVILEGES)[^;]*ON reservation_events/i);
+  assert.doesNotMatch(migration, /GRANT\s+(?:SELECT|UPDATE|DELETE|ALL\s+PRIVILEGES)\s+ON reservation_events/i);
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+CREATE/i);
 });

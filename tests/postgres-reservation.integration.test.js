@@ -5,6 +5,7 @@ const test = require("node:test");
 
 const { createPostgresPool } = require("../src/data/create-postgres-pool");
 const { createSqlReservationRepository } = require("../src/data/create-sql-reservation-repository");
+const { createSqlClinicNotificationRepository } = require("../src/data/create-sql-clinic-notification-repository");
 const { runPostgresMigrations } = require("../src/data/run-postgres-migrations");
 
 test("PostgreSQL migrations and reservation repository work with real clinic isolation", {
@@ -120,7 +121,23 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       [slotDate, slotTime, category],
     );
     assert.equal(slot.rows[0].reserved_count, 4);
-    await repository.update(created[0].id, { status: "cancelled" }, clinicIds[0]);
+    await repository.cancelForHospital(created[0].id, { role: "hospital_staff", accountId: hospitalStaffId });
+    await repository.cancelForHospital(created[0].id, { role: "hospital_staff", accountId: hospitalStaffId });
+    const notificationRepository = createSqlClinicNotificationRepository(pool);
+    const clinicNotifications = await notificationRepository.listForClinic(clinicIds[0]);
+    const otherClinicNotifications = await notificationRepository.listForClinic(clinicIds[1]);
+    assert.equal(clinicNotifications.length, 1);
+    assert.equal(clinicNotifications[0].reservation_id, created[0].id);
+    assert.equal(clinicNotifications[0].notification_type, "reservation_cancelled");
+    assert.deepEqual(otherClinicNotifications, []);
+    assert.equal(await notificationRepository.acknowledgeForClinic(clinicNotifications[0].id, clinicIds[1]), null);
+    const acknowledged = await notificationRepository.acknowledgeForClinic(clinicNotifications[0].id, clinicIds[0]);
+    assert.ok(acknowledged.acknowledged_at);
+    const notificationCount = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM clinic_notifications WHERE reservation_id = $1",
+      [created[0].id],
+    );
+    assert.equal(notificationCount.rows[0].count, 1);
     const afterCancellation = await pool.query(
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
       [slotDate, slotTime, category],
@@ -137,6 +154,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     assert.deepEqual(new Set(confirmedReservations.map(({ clinic_name }) => clinic_name)), new Set(["Synthetic Clinic A", "Synthetic Clinic B"]));
     assert.equal(cancelledReservations.length, 1);
   } finally {
+    await pool.query("DELETE FROM clinic_notifications WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservation_events WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinic_reservation_counters WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);

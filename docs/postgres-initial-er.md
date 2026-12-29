@@ -59,6 +59,16 @@ erDiagram
         timestamptz updated_at
     }
 
+    CLINIC_NOTIFICATIONS {
+        uuid id PK
+        uuid clinic_id FK
+        uuid reservation_id FK
+        bigint reservation_event_id FK_UK
+        text notification_type
+        timestamptz created_at
+        timestamptz acknowledged_at
+    }
+
     RESERVATION_EVENTS {
         bigint id PK
         uuid reservation_id FK
@@ -97,11 +107,14 @@ erDiagram
 
     CLINICS ||--o{ ACCOUNTS : "owns clinic accounts"
     CLINICS ||--o{ RESERVATIONS : "owns reservations"
+    CLINICS ||--o{ CLINIC_NOTIFICATIONS : "receives notifications"
     CLINICS ||--o| CLINIC_RESERVATION_COUNTERS : "numbers reservations"
     ACCOUNTS ||--o{ SESSIONS : "has sessions"
     ACCOUNTS ||--o| ADMIN_TOTP_CREDENTIALS : "has admin TOTP credential"
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "has history"
+    RESERVATIONS ||--o{ CLINIC_NOTIFICATIONS : "notifies about"
+    RESERVATION_EVENTS ||--o| CLINIC_NOTIFICATIONS : "creates"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
     ACCOUNTS ||--o{ RESERVATION_SLOTS : "configures"
 ```

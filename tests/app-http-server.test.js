@@ -342,6 +342,36 @@ test("HTTP server routes clinic reservation GET and POST requests to the authent
   assert.equal(received[1].headers["idempotency-key"], "8b6a8e7c-2c2a-4bb1-9f5d-d3704f4c32c1");
 });
 
+test("HTTP server routes clinic notification list and acknowledgement requests", async (t) => {
+  const received = [];
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    clinicNotificationsHandler: async (request) => {
+      received.push(request);
+      return request.method === "GET"
+        ? { status: 200, body: { notifications: [] } }
+        : { status: 200, body: { notification: { id: request.notificationId, acknowledged_at: "2027-01-10T01:00:00.000Z" } } };
+    },
+  });
+  const origin = new URL(baseUrl).origin;
+  const notificationId = "0fb74f7e-9b62-4629-970f-baa33944f85b";
+  const list = await fetch(`${baseUrl}/api/clinic/notifications`, {
+    headers: { origin, cookie: "__Host-session=session-1" },
+  });
+  const acknowledge = await fetch(`${baseUrl}/api/clinic/notifications/${notificationId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", origin, cookie: "__Host-session=session-1" },
+    body: JSON.stringify({ status: "acknowledged" }),
+  });
+
+  assert.equal(list.status, 200);
+  assert.deepEqual(await list.json(), { notifications: [] });
+  assert.equal(acknowledge.status, 200);
+  assert.deepEqual(received.map(({ method }) => method), ["GET", "PATCH"]);
+  assert.equal(received[1].notificationId, notificationId);
+  assert.deepEqual(received[1].body, { status: "acknowledged" });
+});
+
 test("HTTP server returns 503 when clinic reservation database access is unavailable", async (t) => {
   const baseUrl = await startServer(t, {
     clinicLoginHandler: null,
