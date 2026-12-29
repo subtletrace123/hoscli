@@ -1,5 +1,8 @@
 const body = document.querySelector('#reservations-body');
 const message = document.querySelector('#reservation-message');
+const notificationsList = document.querySelector('#notifications-list');
+const notificationsMessage = document.querySelector('#notifications-message');
+const notificationsEmpty = document.querySelector('#notifications-empty');
 const previousButton = document.querySelector('#previous-page');
 const nextButton = document.querySelector('#next-page');
 const pageLabel = document.querySelector('#page-label');
@@ -21,6 +24,64 @@ function appendCell(row, value) {
   cell.textContent = value;
   row.append(cell);
   return cell;
+}
+
+function renderNotifications(notifications) {
+  notificationsList.replaceChildren();
+  notificationsEmpty.hidden = notifications.length !== 0;
+  for (const notification of notifications) {
+    const item = document.createElement('li');
+    item.className = 'clinic-notification-item';
+    const summary = document.createElement('p');
+    summary.textContent = `${notification.visit_date} ${String(notification.visit_time).slice(0, 5)}の予約 ${notification.reservation_number} は病院で取り消されました。`;
+    item.append(summary);
+    if (notification.acknowledged_at) {
+      const status = document.createElement('span');
+      status.textContent = '確認済み';
+      item.append(status);
+    } else {
+      const acknowledgeButton = document.createElement('button');
+      acknowledgeButton.type = 'button';
+      acknowledgeButton.textContent = '確認しました';
+      acknowledgeButton.addEventListener('click', async () => {
+        acknowledgeButton.disabled = true;
+        notificationsMessage.className = 'form-message';
+        notificationsMessage.textContent = '';
+        try {
+          const response = await fetch(`/api/clinic/notifications/${encodeURIComponent(notification.id)}`, {
+            method: 'PATCH', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ status: 'acknowledged' }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error?.message ?? 'お知らせを確認できませんでした。');
+          await loadNotifications();
+        } catch (error) {
+          notificationsMessage.textContent = error.message;
+          notificationsMessage.classList.add('error');
+          acknowledgeButton.disabled = false;
+        }
+      });
+      item.append(acknowledgeButton);
+    }
+    notificationsList.append(item);
+  }
+}
+
+async function loadNotifications() {
+  notificationsMessage.className = 'form-message';
+  notificationsMessage.textContent = '';
+  try {
+    const response = await fetch('/api/clinic/notifications', { credentials: 'same-origin' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message ?? 'お知らせを読み込めませんでした。');
+    renderNotifications(data.notifications);
+    return true;
+  } catch (error) {
+    notificationsMessage.textContent = error.message;
+    notificationsMessage.classList.add('error');
+    return false;
+  }
 }
 
 function addRescheduleForm(cell, reservation, visitDate, visitTime) {
@@ -151,3 +212,4 @@ closeReprintTicketButton.addEventListener('click', () => {
 });
 
 loadReservations();
+loadNotifications();

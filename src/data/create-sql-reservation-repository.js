@@ -51,10 +51,11 @@ async function insertReservationEvent(client, {
   previousValues = null,
   newValues,
 }) {
-  await client.query(
+  return queryOne(client,
     `INSERT INTO reservation_events
       (reservation_id, clinic_id, event_type, changed_by_role, changed_by_account_id, previous_values, new_values)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
+     RETURNING id`,
     [reservationId, clinicId, eventType, actor.role ?? "clinic", actor.accountId ?? null,
       previousValues === null ? null : JSON.stringify(previousValues), JSON.stringify(newValues)],
   );
@@ -135,7 +136,7 @@ function createSqlReservationRepository(db) {
           previous.clinic_id,
         ]);
         await releaseSlot(client, previous);
-        await insertReservationEvent(client, {
+        const cancellationEvent = await insertReservationEvent(client, {
           reservationId,
           clinicId: previous.clinic_id,
           eventType: "cancelled",
@@ -143,6 +144,12 @@ function createSqlReservationRepository(db) {
           previousValues: { status: previous.status },
           newValues: { status: updated.status },
         });
+        await client.query(
+          `INSERT INTO clinic_notifications
+            (clinic_id, reservation_id, reservation_event_id, notification_type)
+           VALUES ($1, $2, $3, $4)`,
+          [previous.clinic_id, reservationId, cancellationEvent.id, "reservation_cancelled"],
+        );
         return updated;
       });
     },

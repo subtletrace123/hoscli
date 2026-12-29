@@ -115,7 +115,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -160,6 +160,8 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const isClinicReservationSlots = pathname === "/api/clinic/reservation-slots";
     const isAdminLogin = pathname === "/api/admin/login";
     const isClinicReservations = pathname === "/api/clinic/reservations";
+    const isClinicNotifications = pathname === "/api/clinic/notifications";
+    const clinicNotificationItemPath = pathname.match(/^\/api\/clinic\/notifications\/([^/]+)$/);
     const hospitalReservationItemPath = pathname.match(/^\/api\/hospital\/reservations\/([^/]+)$/);
     const isAdminCalendarClosures = pathname === "/api/admin/calendar-closures";
     const closureItemPath = pathname.match(/^\/api\/admin\/calendar-closures\/([^/]+)$/);
@@ -174,6 +176,15 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     }
     const isAdminCalendarClosureItem = Boolean(closureItemPath);
     const clinicReservationItemPath = pathname.match(/^\/api\/clinic\/reservations\/([^/]+)$/);
+    let notificationId;
+    if (clinicNotificationItemPath) {
+      try {
+        notificationId = decodeURIComponent(clinicNotificationItemPath[1]);
+      } catch {
+        writeError(response, createHttpError(400, "INVALID_URL", "Invalid request URL"));
+        return;
+      }
+    }
     const reservationItemPath = clinicReservationItemPath ?? hospitalReservationItemPath;
     let reservationId;
     if (reservationItemPath) {
@@ -206,6 +217,10 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
           ? { handler: adminCalendarClosuresHandler, methods: ["DELETE"], unavailableMessage: "Calendar closures are unavailable" }
           : isAdminCalendarClosures
             ? { handler: adminCalendarClosuresHandler, methods: ["GET", "POST"], unavailableMessage: "Calendar closures are unavailable" }
+            : clinicNotificationItemPath
+              ? { handler: clinicNotificationsHandler, methods: ["PATCH"], unavailableMessage: "Clinic notifications are unavailable" }
+              : isClinicNotifications
+                ? { handler: clinicNotificationsHandler, methods: ["GET"], unavailableMessage: "Clinic notifications are unavailable" }
             : isClinicReservationItem
               ? { handler: clinicReservationsHandler, methods: ["GET", "PATCH"], unavailableMessage: "Reservations are unavailable" }
               : isClinicReservations
@@ -240,6 +255,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         headers: request.headers,
         body,
         reservationId,
+        notificationId,
         calendarDate,
       });
       const headers = { ...result.headers };

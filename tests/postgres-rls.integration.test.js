@@ -56,9 +56,9 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
        VALUES ($1, $2, 'RLS-A', 'Synthetic Patient A', '1980-01-01', 'test', '2027-01-01', '09:00')`,
       [reservationA, clinicA],
     );
-    await client.query(
+    const clinicEvent = await client.query(
       `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, previous_values, new_values)
-       VALUES ($1, $2, 'created', 'clinic', NULL, '{"status":"confirmed"}')`,
+       VALUES ($1, $2, 'created', 'clinic', NULL, '{"status":"confirmed"}') RETURNING id`,
       [reservationA, clinicA],
     );
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
@@ -112,12 +112,58 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     );
     assert.deepEqual(hospitalWrite.rows.map(({ id }) => id), [reservationB]);
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
-    await client.query(
+    const cancellationEvent = await client.query(
       `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
-       VALUES ($1, $2, 'cancelled', 'hospital_staff', '{"status":"cancelled"}')`,
+       VALUES ($1, $2, 'cancelled', 'hospital_staff', '{"status":"cancelled"}') RETURNING id`,
       [reservationB, clinicB],
     );
+    const notificationId = randomUUID();
+    await client.query(
+      `INSERT INTO clinic_notifications (id, clinic_id, reservation_id, reservation_event_id, notification_type)
+       VALUES ($1, $2, $3, $4, 'reservation_cancelled')`,
+      [notificationId, clinicB, reservationB, cancellationEvent.rows[0].id],
+    );
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
+        `INSERT INTO clinic_notifications (clinic_id, reservation_id, reservation_event_id, notification_type)
+         VALUES ($1, $2, $3, 'reservation_cancelled')`,
+        [clinicB, reservationB, clinicEvent.rows[0].id],
+      ),
+      { code: "23503" },
+    );
     await client.query("RESET app.actor_role");
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
+
+    const crossClinicNotificationRead = await client.query(
+      "SELECT id FROM clinic_notifications WHERE id = $1",
+      [notificationId],
+    );
+    assert.deepEqual(crossClinicNotificationRead.rows, []);
+    const crossClinicNotificationUpdate = await client.query(
+      "UPDATE clinic_notifications SET acknowledged_at = now() WHERE id = $1 RETURNING id",
+      [notificationId],
+    );
+    assert.deepEqual(crossClinicNotificationUpdate.rows, []);
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
+        `INSERT INTO clinic_notifications (clinic_id, reservation_id, reservation_event_id, notification_type)
+         VALUES ($1, $2, $3, 'reservation_cancelled')`,
+        [clinicB, reservationB, cancellationEvent.rows[0].id],
+      ),
+      { code: "42501" },
+    );
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
+    const ownClinicNotification = await client.query(
+      "SELECT id FROM clinic_notifications WHERE id = $1",
+      [notificationId],
+    );
+    assert.deepEqual(ownClinicNotification.rows.map(({ id }) => id), [notificationId]);
+    const acknowledgedNotification = await client.query(
+      "UPDATE clinic_notifications SET acknowledged_at = now() WHERE id = $1 RETURNING id, acknowledged_at",
+      [notificationId],
+    );
+    assert.equal(acknowledgedNotification.rows[0].id, notificationId);
+    assert.ok(acknowledgedNotification.rows[0].acknowledged_at);
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
 
     const crossClinicUpdate = await client.query(

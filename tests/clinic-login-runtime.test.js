@@ -13,6 +13,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.clinicNotificationsHandler, null);
   assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.hospitalReservationSlotsHandler, null);
   assert.equal(runtime.clinicReservationSlotsHandler, null);
@@ -35,6 +36,7 @@ test("clinic login runtime leaves Key Vault references unresolved until Azure su
   assert.equal(runtime.clinicLoginHandler, null);
   assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
+  assert.equal(runtime.clinicNotificationsHandler, null);
   assert.equal(runtime.hospitalReservationsHandler, null);
   assert.equal(runtime.hospitalReservationSlotsHandler, null);
   assert.equal(runtime.clinicReservationSlotsHandler, null);
@@ -302,6 +304,7 @@ test("hospital reservation runtime cancels under the hospital role and records t
       sqlCalls.push({ sql, parameters });
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
       if (/UPDATE reservations/i.test(sql)) return { rows: [updated] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 41 }] };
       return { rows: [] };
     },
     release() {},
@@ -335,6 +338,8 @@ test("hospital reservation runtime cancels under the hospital role and records t
   const event = sqlCalls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
   assert.equal(event.parameters[3], "hospital_staff");
   assert.equal(event.parameters[4], "staff-1");
+  const notification = sqlCalls.find(({ sql }) => /INSERT INTO clinic_notifications/i.test(sql));
+  assert.deepEqual(notification.parameters, ["clinic-1", reservationId, 41, "reservation_cancelled"]);
   await runtime.close();
 });
 
