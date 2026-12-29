@@ -86,11 +86,10 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       repository.create(reservationInput, clinicIds[1]),
       (error) => error.code === "RESERVATION_SLOT_UNAVAILABLE" && error.status === 409,
     );
-    const rescheduled = await repository.rescheduleForClinic(
+    const rescheduled = await repository.rescheduleForHospital(
       created[0].id,
       { visitDate: rescheduleDate, visitTime: rescheduleTime },
-      clinicIds[0],
-      { role: "clinic" },
+      { role: "hospital_staff", accountId: hospitalStaffId },
     );
     assert.equal(rescheduled.visit_date, rescheduleDate);
     assert.equal(String(rescheduled.visit_time).slice(0, 5), rescheduleTime);
@@ -101,7 +100,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     assert.deepEqual(rescheduleEvent.rows[0], {
       previous_values: { visitDate: slotDate, visitTime: slotTime },
       new_values: { visitDate: rescheduleDate, visitTime: rescheduleTime },
-      changed_by_role: "clinic",
+      changed_by_role: "hospital_staff",
     });
     await assert.rejects(
       repository.rescheduleForClinic(
@@ -126,9 +125,11 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     const notificationRepository = createSqlClinicNotificationRepository(pool);
     const clinicNotifications = await notificationRepository.listForClinic(clinicIds[0]);
     const otherClinicNotifications = await notificationRepository.listForClinic(clinicIds[1]);
-    assert.equal(clinicNotifications.length, 1);
+    assert.equal(clinicNotifications.length, 2);
     assert.equal(clinicNotifications[0].reservation_id, created[0].id);
     assert.equal(clinicNotifications[0].notification_type, "reservation_cancelled");
+    const rescheduleNotification = clinicNotifications.find(({ notification_type }) => notification_type === "reservation_rescheduled");
+    assert.deepEqual(rescheduleNotification.details, { visitDate: rescheduleDate, visitTime: rescheduleTime });
     assert.deepEqual(otherClinicNotifications, []);
     assert.equal(await notificationRepository.acknowledgeForClinic(clinicNotifications[0].id, clinicIds[1]), null);
     const acknowledged = await notificationRepository.acknowledgeForClinic(clinicNotifications[0].id, clinicIds[0]);
@@ -137,7 +138,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       "SELECT COUNT(*)::int AS count FROM clinic_notifications WHERE reservation_id = $1",
       [created[0].id],
     );
-    assert.equal(notificationCount.rows[0].count, 1);
+    assert.equal(notificationCount.rows[0].count, 2);
     const afterCancellation = await pool.query(
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
       [slotDate, slotTime, category],

@@ -3,9 +3,10 @@ const { withClinicRlsScope } = require("./with-clinic-rls-scope");
 const CLINIC_NOTIFICATIONS_QUERY = `
   SELECT clinic_notifications.id, clinic_notifications.clinic_id,
          clinic_notifications.notification_type, clinic_notifications.created_at,
-         clinic_notifications.acknowledged_at, reservations.id AS reservation_id,
-         reservations.reservation_number, reservations.visit_date::text AS visit_date,
-         reservations.visit_time::text AS visit_time
+         clinic_notifications.acknowledged_at, clinic_notifications.details,
+         reservations.id AS reservation_id, reservations.reservation_number,
+         COALESCE(clinic_notifications.details->>'visitDate', reservations.visit_date::text) AS visit_date,
+         COALESCE(clinic_notifications.details->>'visitTime', reservations.visit_time::text) AS visit_time
   FROM clinic_notifications
   JOIN reservations
     ON reservations.id = clinic_notifications.reservation_id

@@ -29,6 +29,8 @@ test("clinic notification list filters by clinic and returns only display fields
   assert.deepEqual(calls[1].parameters, ["clinic-1"]);
   assert.match(calls[2].sql, /FROM clinic_notifications[\s\S]*JOIN reservations/i);
   assert.match(calls[2].sql, /WHERE clinic_notifications\.clinic_id = \$1/i);
+  assert.match(calls[2].sql, /COALESCE\(clinic_notifications\.details->>'visitDate'/i);
+  assert.match(calls[2].sql, /COALESCE\(clinic_notifications\.details->>'visitTime'/i);
   assert.doesNotMatch(calls[2].sql, /patient_name|birth_date|phone_number/i);
   assert.deepEqual(calls[2].parameters, ["clinic-1", 25]);
 });
@@ -50,4 +52,10 @@ test("notification RLS isolates reads and acknowledgements by clinic", async () 
   assert.match(migration, /clinic_notifications_clinic_acknowledge[\s\S]*FOR UPDATE TO hoscli_app[\s\S]*clinic_id = NULLIF\(current_setting\('app\.clinic_id', true\)/i);
   assert.match(migration, /clinic_notifications_hospital_insert[\s\S]*FOR INSERT TO hoscli_app[\s\S]*app\.actor_role/i);
   assert.match(migration, /FOREIGN KEY \(reservation_event_id, clinic_id, reservation_id\)[\s\S]*REFERENCES reservation_events \(id, clinic_id, reservation_id\)/i);
+});
+
+test("reschedule notification migration stores the exact changed date and time", async () => {
+  const migration = await require("node:fs/promises").readFile("migrations/0017_clinic_reschedule_notifications.sql", "utf8");
+  assert.match(migration, /ADD COLUMN details jsonb NOT NULL DEFAULT '\{\}'::jsonb/i);
+  assert.match(migration, /notification_type IN \('reservation_cancelled', 'reservation_rescheduled'\)/i);
 });
