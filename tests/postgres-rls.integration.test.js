@@ -88,6 +88,29 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       [reservationA],
     );
     assert.deepEqual(clinicReschedule.rows.map(({ id }) => id), [reservationA]);
+    const clinicRescheduleEvent = await client.query(
+      `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
+       VALUES ($1, $2, 'rescheduled', 'clinic', '{"visitDate":"2027-01-07","visitTime":"10:30"}') RETURNING id`,
+      [reservationA, clinicA],
+    );
+    const printJobId = randomUUID();
+    await client.query(
+      `INSERT INTO print_jobs (id, clinic_id, reservation_id, reservation_event_id)
+       VALUES ($1, $2, $3, $4)`,
+      [printJobId, clinicA, reservationA, clinicRescheduleEvent.rows[0].id],
+    );
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
+        `INSERT INTO print_jobs (clinic_id, reservation_id, reservation_event_id)
+         VALUES ($1, $2, $3)`,
+        [clinicA, reservationA, clinicEvent.rows[0].id],
+      ),
+      { code: "42501" },
+    );
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
+    const hiddenPrintJob = await client.query("SELECT id FROM print_jobs WHERE id = $1", [printJobId]);
+    assert.deepEqual(hiddenPrintJob.rows, []);
 
     await client.query("SELECT set_config('app.actor_role', $1, true)", ["hospital_staff"]);
     const hospitalVisible = await client.query(
@@ -101,6 +124,22 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       [reservationA],
     );
     assert.deepEqual(visibleClinicName.rows, [{ clinic_name: "RLS test A" }]);
+    const hospitalPrintJob = await client.query("SELECT id, status FROM print_jobs WHERE reservation_id = $1", [reservationA]);
+    assert.equal(hospitalPrintJob.rows.length, 1);
+    assert.equal(hospitalPrintJob.rows[0].status, "pending");
+    const hospitalRescheduleEvent = await client.query(
+      `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
+       VALUES ($1, $2, 'rescheduled', 'hospital_staff', '{"visitDate":"2027-01-08","visitTime":"11:30"}') RETURNING id`,
+      [reservationA, clinicA],
+    );
+    await assertRejectedWithoutAbortingTransaction(client,
+      () => client.query(
+        `INSERT INTO print_jobs (clinic_id, reservation_id, reservation_event_id)
+         VALUES ($1, $2, $3)`,
+        [clinicA, reservationA, hospitalRescheduleEvent.rows[0].id],
+      ),
+      { code: "42501" },
+    );
     const hospitalReschedule = await client.query(
       "UPDATE reservations SET visit_date = '2027-01-06', visit_time = '11:30' WHERE id = $1 AND status = 'confirmed' RETURNING id",
       [reservationB],

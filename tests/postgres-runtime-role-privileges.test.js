@@ -11,6 +11,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
     await readFile("migrations/0008_admin_totp_credentials.sql", "utf8"),
     await readFile("migrations/0013_hospital_reservation_clinic_names.sql", "utf8"),
     await readFile("migrations/0016_clinic_notifications.sql", "utf8"),
+    await readFile("migrations/0018_clinic_reschedule_print_jobs.sql", "utf8"),
   ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
@@ -29,6 +30,16 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /GRANT SELECT, INSERT ON clinic_notifications TO hoscli_app/i);
   assert.match(migration, /GRANT UPDATE \(acknowledged_at\) ON clinic_notifications TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT \(id\) ON reservation_events TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT, INSERT ON print_jobs TO hoscli_app/i);
+  assert.match(migration, /GRANT UPDATE \(status, attempt_count, updated_at\) ON print_jobs TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT \(id, clinic_id, reservation_id, event_type, changed_by_role\)\s+ON reservation_events TO hoscli_app/i);
+  assert.match(migration, /ALTER TABLE print_jobs ENABLE ROW LEVEL SECURITY/i);
+  assert.match(migration, /status text NOT NULL DEFAULT 'pending'/i);
+  assert.match(migration, /reservation_event_id bigint NOT NULL UNIQUE/i);
+  assert.match(migration, /print_jobs_clinic_enqueue[\s\S]*app\.clinic_id/i);
+  assert.match(migration, /print_jobs_clinic_enqueue[\s\S]*changed_by_role = 'clinic'/i);
+  assert.match(migration, /print_jobs_hospital_read[\s\S]*app\.actor_role[^;]*hospital_staff/i);
+  assert.doesNotMatch(migration, /GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+ALL\s+PRIVILEGES/i);
   assert.doesNotMatch(migration, /GRANT\s+UPDATE\s+ON clinic_notifications/i);
   assert.match(migration, /GRANT SELECT ON calendar_exceptions TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT, DELETE ON calendar_exceptions TO hoscli_app/i);

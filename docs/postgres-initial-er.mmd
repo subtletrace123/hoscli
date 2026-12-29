@@ -82,6 +82,17 @@ erDiagram
         timestamptz changed_at
     }
 
+    PRINT_JOBS {
+        uuid id PK
+        uuid clinic_id FK
+        uuid reservation_id FK
+        bigint reservation_event_id FK_UK
+        text status
+        integer attempt_count
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     RESERVATION_SLOTS {
         date visit_date PK
         time visit_time PK
