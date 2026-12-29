@@ -291,6 +291,7 @@ test("clinic reschedule scopes the locked reservation, slot counters, and event 
       if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) return { rows: [previous] };
       if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [updated] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 74 }] };
       return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE" }); },
@@ -316,6 +317,10 @@ test("clinic reschedule scopes the locked reservation, slot counters, and event 
   assert.deepEqual(event.parameters.slice(0, 5), ["reservation-1", "clinic-1", "rescheduled", "clinic", "account-1"]);
   assert.deepEqual(JSON.parse(event.parameters[5]), { visitDate: "2027-01-02", visitTime: "09:30" });
   assert.deepEqual(JSON.parse(event.parameters[6]), { visitDate: "2027-01-06", visitTime: "11:30" });
+  const printJob = calls.find(({ sql }) => /INSERT INTO print_jobs/i.test(sql));
+  assert.ok(printJob, "clinic reschedule creates a durable hospital print job");
+  assert.deepEqual(printJob.parameters, ["clinic-1", "reservation-1", 74]);
+  assert.match(printJob.sql, /clinic_id, reservation_id, reservation_event_id/i);
 });
 
 test("clinic reschedule leaves cancelled or missing reservations unchanged", async (t) => {
@@ -364,7 +369,7 @@ test("clinic reschedule returns unchanged reservations without moving slot count
   assert.equal(await repository.rescheduleForClinic(
     "reservation-1", { visitDate: "2027-01-02", visitTime: "09:30" }, "clinic-1",
   ), previous);
-  assert.equal(calls.some(({ sql }) => /UPDATE reservation_slots|UPDATE reservations|INSERT INTO reservation_events/i.test(sql)), false);
+  assert.equal(calls.some(({ sql }) => /UPDATE reservation_slots|UPDATE reservations|INSERT INTO reservation_events|INSERT INTO print_jobs/i.test(sql)), false);
 });
 
 test("clinic reschedule rolls back slot and reservation changes when history cannot be written", async () => {
@@ -389,6 +394,34 @@ test("clinic reschedule rolls back slot and reservation changes when history can
   await assert.rejects(
     repository.rescheduleForClinic("reservation-1", { visitDate: "2027-01-06", visitTime: "11:30" }, "clinic-1"),
     /history insert failed/,
+  );
+  assert.equal(calls.at(-2).sql, "ROLLBACK");
+  assert.equal(calls.at(-1).sql, "RELEASE");
+});
+
+test("clinic reschedule rolls back when the durable print job cannot be queued", async () => {
+  const calls = [];
+  const previous = {
+    id: "reservation-1", clinic_id: "clinic-1", status: "confirmed", referral_category: "大腸",
+    visit_date: "2027-01-02", visit_time: "09:30:00",
+  };
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 AND clinic_id = \$2 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
+      if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [{ ...previous, visit_date: "2027-01-06", visit_time: "11:30:00" }] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 74 }] };
+      if (/INSERT INTO print_jobs/i.test(sql)) throw new Error("print queue insert failed");
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE" }); },
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  await assert.rejects(
+    repository.rescheduleForClinic("reservation-1", { visitDate: "2027-01-06", visitTime: "11:30" }, "clinic-1"),
+    /print queue insert failed/,
   );
   assert.equal(calls.at(-2).sql, "ROLLBACK");
   assert.equal(calls.at(-1).sql, "RELEASE");

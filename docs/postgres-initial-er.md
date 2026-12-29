@@ -82,6 +82,17 @@ erDiagram
         jsonb new_values
     }
 
+    PRINT_JOBS {
+        uuid id PK
+        uuid clinic_id FK
+        uuid reservation_id FK
+        bigint reservation_event_id FK_UK
+        text status
+        integer attempt_count
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     RESERVATION_SLOTS {
         date visit_date PK
         time visit_time PK
@@ -116,6 +127,7 @@ erDiagram
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "has history"
     RESERVATIONS ||--o{ CLINIC_NOTIFICATIONS : "notifies about"
     RESERVATION_EVENTS ||--o| CLINIC_NOTIFICATIONS : "creates"
+    RESERVATION_EVENTS ||--o| PRINT_JOBS : "queues clinic reschedule"
     ACCOUNTS o|--o{ RESERVATION_EVENTS : "changed by"
     ACCOUNTS ||--o{ RESERVATION_SLOTS : "configures"
 ```
@@ -130,6 +142,7 @@ erDiagram
 - `admin_totp_credentials` は管理者アカウントごとに0件または1件のTOTP認証情報を持つ。秘密鍵は暗号化して保存し、復号鍵はAzure Key Vaultで管理する。アプリDBロールに登録・削除権限は与えず、アカウントIDで行を分離する。
 - `last_accepted_counter` は受理済みTOTPコードの時間カウンター。条件付きUPDATEで同じコードの再利用を防ぐ。
 - `reservation_slots` は日付・時刻・紹介区分ごとの定員と予約数を管理する。医院をまたぐ共通枠で、予約時の条件付きUPDATEにより定員超過を防ぐ。病院事務だけが定員を設定し、医院は残数のある枠だけを参照する。
+- `print_jobs` は医院起因の日時変更イベントを永続キューに登録する。印刷端末との連携・再試行処理は別途実装する。
 - 実DBへ適用する前に、PostgreSQLでマイグレーションを実行し、外部キー、制約、削除動作を検証する。
 
 保存期間、履歴の患者情報の最小化、取消後の保持方法は未決定。病院・運営責任者の確認後に決める。

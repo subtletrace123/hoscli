@@ -18,6 +18,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
   const slotTime = "09:30";
   const rescheduleDate = "2027-02-11";
   const rescheduleTime = "10:00";
+  const clinicRescheduleDate = "2027-02-12";
   const category = "胃";
 
   try {
@@ -42,6 +43,11 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       `INSERT INTO reservation_slots (visit_date, visit_time, referral_category, capacity, configured_by_account_id)
        VALUES ($1, $2, $3, 1, $4)`,
       [rescheduleDate, rescheduleTime, category, hospitalStaffId],
+    );
+    await pool.query(
+      `INSERT INTO reservation_slots (visit_date, visit_time, referral_category, capacity, configured_by_account_id)
+       VALUES ($1, $2, $3, 1, $4)`,
+      [clinicRescheduleDate, rescheduleTime, category, hospitalStaffId],
     );
 
     const repository = createSqlReservationRepository(pool);
@@ -102,6 +108,11 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       new_values: { visitDate: rescheduleDate, visitTime: rescheduleTime },
       changed_by_role: "hospital_staff",
     });
+    const hospitalPrintJobs = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM print_jobs WHERE reservation_id = $1",
+      [created[0].id],
+    );
+    assert.equal(hospitalPrintJobs.rows[0].count, 0);
     await assert.rejects(
       repository.rescheduleForClinic(
         created[1].id,
@@ -115,11 +126,29 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       [created[1].id],
     );
     assert.equal(afterFullSlotAttempt.rows[0].visit_date, slotDate);
+    const clinicRescheduled = await repository.rescheduleForClinic(
+      created[1].id,
+      { visitDate: clinicRescheduleDate, visitTime: rescheduleTime },
+      clinicIds[0],
+      { role: "clinic" },
+    );
+    assert.equal(clinicRescheduled.visit_date, clinicRescheduleDate);
+    const queuedPrintJob = await pool.query(
+      `SELECT print_jobs.status, print_jobs.attempt_count, reservation_events.new_values
+       FROM print_jobs
+       JOIN reservation_events ON reservation_events.id = print_jobs.reservation_event_id
+       WHERE print_jobs.reservation_id = $1`,
+      [created[1].id],
+    );
+    assert.deepEqual(queuedPrintJob.rows, [{
+      status: "pending", attempt_count: 0,
+      new_values: { visitDate: clinicRescheduleDate, visitTime: rescheduleTime },
+    }]);
     const slot = await pool.query(
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
       [slotDate, slotTime, category],
     );
-    assert.equal(slot.rows[0].reserved_count, 4);
+    assert.equal(slot.rows[0].reserved_count, 3);
     await repository.cancelForHospital(created[0].id, { role: "hospital_staff", accountId: hospitalStaffId });
     await repository.cancelForHospital(created[0].id, { role: "hospital_staff", accountId: hospitalStaffId });
     const notificationRepository = createSqlClinicNotificationRepository(pool);
@@ -143,7 +172,7 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
       "SELECT reserved_count FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3",
       [slotDate, slotTime, category],
     );
-    assert.equal(afterCancellation.rows[0].reserved_count, 4);
+    assert.equal(afterCancellation.rows[0].reserved_count, 3);
     await repository.create(reservationInput, clinicIds[1]);
     const confirmedReservations = await repository.listForHospital({
       visitDate: slotDate, referralCategory: category, status: "confirmed", limit: 100, offset: 0,
@@ -151,16 +180,18 @@ test("PostgreSQL migrations and reservation repository work with real clinic iso
     const cancelledReservations = await repository.listForHospital({
       referralCategory: category, status: "cancelled", limit: 100, offset: 0,
     });
-    assert.equal(confirmedReservations.length, 5);
+    assert.equal(confirmedReservations.length, 4);
     assert.deepEqual(new Set(confirmedReservations.map(({ clinic_name }) => clinic_name)), new Set(["Synthetic Clinic A", "Synthetic Clinic B"]));
     assert.equal(cancelledReservations.length, 1);
   } finally {
     await pool.query("DELETE FROM clinic_notifications WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
+    await pool.query("DELETE FROM print_jobs WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservation_events WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM clinic_reservation_counters WHERE clinic_id = ANY($1::uuid[])", [clinicIds]);
     await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [slotDate, slotTime, category]);
     await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [rescheduleDate, rescheduleTime, category]);
+    await pool.query("DELETE FROM reservation_slots WHERE visit_date = $1 AND visit_time = $2 AND referral_category = $3", [clinicRescheduleDate, rescheduleTime, category]);
     await pool.query("DELETE FROM accounts WHERE id = $1", [hospitalStaffId]);
     await pool.query("DELETE FROM clinics WHERE id = ANY($1::uuid[])", [clinicIds]);
     await pool.end();

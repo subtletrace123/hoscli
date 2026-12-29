@@ -236,7 +236,7 @@ function createSqlReservationRepository(db) {
           reservationId,
           clinicId,
         ]);
-        await insertReservationEvent(client, {
+        const rescheduleEvent = await insertReservationEvent(client, {
           reservationId,
           clinicId,
           eventType: "rescheduled",
@@ -247,6 +247,11 @@ function createSqlReservationRepository(db) {
           },
           newValues: { visitDate: changes.visitDate, visitTime: changes.visitTime },
         });
+        await client.query(
+          `INSERT INTO print_jobs (clinic_id, reservation_id, reservation_event_id)
+           VALUES ($1, $2, $3)`,
+          [clinicId, reservationId, rescheduleEvent.id],
+        );
         return updated;
       });
     },
