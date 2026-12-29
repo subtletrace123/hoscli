@@ -65,6 +65,7 @@ erDiagram
         uuid reservation_id FK
         bigint reservation_event_id FK_UK
         text notification_type
+        jsonb details
         timestamptz created_at
         timestamptz acknowledged_at
     }

@@ -33,7 +33,10 @@ function renderNotifications(notifications) {
     const item = document.createElement('li');
     item.className = 'clinic-notification-item';
     const summary = document.createElement('p');
-    summary.textContent = `${notification.visit_date} ${String(notification.visit_time).slice(0, 5)}の予約 ${notification.reservation_number} は病院で取り消されました。`;
+    const visitTime = String(notification.visit_time).slice(0, 5);
+    summary.textContent = notification.notification_type === 'reservation_rescheduled'
+      ? `予約 ${notification.reservation_number} は病院により ${notification.visit_date} ${visitTime} に変更されました。`
+      : `${notification.visit_date} ${visitTime}の予約 ${notification.reservation_number} は病院で取り消されました。`;
     item.append(summary);
     if (notification.acknowledged_at) {
       const status = document.createElement('span');

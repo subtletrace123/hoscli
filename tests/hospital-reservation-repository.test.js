@@ -160,6 +160,7 @@ test("hospital reschedule locks the reservation and records old and new date and
       if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
       if (/UPDATE reservation_slots[\s\S]*reserved_count = reserved_count \+ 1/i.test(sql)) return { rows: [{}] };
       if (/UPDATE reservations SET visit_date/i.test(sql)) return { rows: [updated] };
+      if (/INSERT INTO reservation_events/i.test(sql)) return { rows: [{ id: 73 }] };
       return { rows: [] };
     },
     release() {},
@@ -180,9 +181,38 @@ test("hospital reschedule locks the reservation and records old and new date and
   assert.deepEqual(calls[5].parameters, ["clinic-1"]);
   assert.deepEqual(calls[6].parameters, ["2027-01-06", "11:30", "reservation-1", "clinic-1"]);
   const event = calls.find(({ sql }) => /INSERT INTO reservation_events/i.test(sql));
+  assert.match(event.sql, /RETURNING id/i);
   assert.deepEqual(event.parameters.slice(0, 5), ["reservation-1", "clinic-1", "rescheduled", "hospital_staff", "staff-1"]);
   assert.deepEqual(JSON.parse(event.parameters[5]), { visitDate: "2027-01-02", visitTime: "09:30" });
   assert.deepEqual(JSON.parse(event.parameters[6]), { visitDate: "2027-01-06", visitTime: "11:30" });
+  const notification = calls.find(({ sql }) => /INSERT INTO clinic_notifications/i.test(sql));
+  assert.match(notification.sql, /details\)[\s\S]*\$5::jsonb/i);
+  assert.deepEqual(notification.parameters.slice(0, 4), ["clinic-1", "reservation-1", 73, "reservation_rescheduled"]);
+  assert.deepEqual(JSON.parse(notification.parameters[4]), { visitDate: "2027-01-06", visitTime: "11:30" });
+});
+
+test("hospital reschedule does not notify when date and time are unchanged", async () => {
+  const calls = [];
+  const previous = {
+    id: "reservation-1", clinic_id: "clinic-1", status: "confirmed",
+    visit_date: "2027-01-06", visit_time: "11:30:00",
+  };
+  const client = {
+    async query(sql, parameters = []) {
+      calls.push({ sql, parameters });
+      if (/SELECT \* FROM reservations WHERE id = \$1 FOR UPDATE/i.test(sql)) return { rows: [previous] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const repository = createSqlReservationRepository({ async connect() { return client; } });
+
+  const result = await repository.rescheduleForHospital(
+    "reservation-1", { visitDate: "2027-01-06", visitTime: "11:30" },
+  );
+
+  assert.equal(result, previous);
+  assert.equal(calls.some(({ sql }) => /UPDATE reservation_slots|UPDATE reservations|INSERT INTO reservation_events|INSERT INTO clinic_notifications/i.test(sql)), false);
 });
 
 test("hospital reschedule does not change cancelled or missing reservations", async (t) => {

@@ -90,6 +90,10 @@ test("clinic cancellation notification can be acknowledged and remains visible a
     id: "0fb74f7e-9b62-4629-970f-baa33944f85b", notification_type: "reservation_cancelled",
     reservation_number: "R-000021", visit_date: "2027-01-10", visit_time: "09:30:00", acknowledged_at: null,
   };
+  const rescheduleNotification = {
+    id: "a899a6f6-9b73-4d38-80bb-ff78e41a9d3e", notification_type: "reservation_rescheduled",
+    reservation_number: "R-000022", visit_date: "2027-01-12", visit_time: "10:00:00", acknowledged_at: "2027-01-11T01:00:00.000Z",
+  };
   const requests = [];
   let acknowledged = false;
   const document = {
@@ -107,7 +111,10 @@ test("clinic cancellation notification can be acknowledged and remains visible a
         return { ok: true, async json() { return { notification: { ...notification, acknowledged_at: "2027-01-10T01:00:00.000Z" } }; } };
       }
       if (url === "/api/clinic/notifications") {
-        return { ok: true, async json() { return { notifications: [{ ...notification, acknowledged_at: acknowledged ? "2027-01-10T01:00:00.000Z" : null }] }; } };
+        return { ok: true, async json() { return { notifications: [
+          { ...notification, acknowledged_at: acknowledged ? "2027-01-10T01:00:00.000Z" : null },
+          rescheduleNotification,
+        ] }; } };
       }
       return { ok: true, async json() { return { reservations: [] }; } };
     },
@@ -116,12 +123,14 @@ test("clinic cancellation notification can be acknowledged and remains visible a
 
   const item = nodes.get("#notifications-list").children[0];
   assert.match(item.children[0].textContent, /2027-01-10.*R-000021/);
+  assert.match(nodes.get("#notifications-list").children[1].children[0].textContent, /R-000022.*2027-01-12 10:00.*変更されました/);
   await item.children[1].listeners.click();
 
   const patchRequest = requests.find(({ options }) => options.method === "PATCH");
   assert.match(patchRequest.url, /\/api\/clinic\/notifications\/0fb74f7e-9b62-4629-970f-baa33944f85b$/);
   assert.deepEqual(JSON.parse(patchRequest.options.body), { status: "acknowledged" });
   assert.equal(nodes.get("#notifications-list").children[0].children[1].textContent, "確認済み");
+  assert.match(nodes.get("#notifications-list").children[1].children[0].textContent, /R-000022.*2027-01-12 10:00.*変更されました/);
 });
 
 test("clinic reservation form sends the selected date and time and reloads the list", async () => {
