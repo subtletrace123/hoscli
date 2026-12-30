@@ -89,3 +89,32 @@ test("print queue rejects invalid lease and retry limits", () => {
   assert.throws(() => createSqlPrintJobRepository(db, { leaseMilliseconds: 0 }), RangeError);
   assert.throws(() => createSqlPrintJobRepository(db, { maxAttempts: 0 }), RangeError);
 });
+
+test("print queue returns a hospital payload only for a processing job", async () => {
+  const payload = {
+    job_id: "job-1", status: "processing", reservation_number: "R-000042",
+    clinic_name: "Synthetic Clinic", patient_name: "Synthetic Patient", birth_date: "1985-03-14",
+    event_id: 73, changed_at: "2027-02-10T01:00:00.000Z",
+    previous_values: { visitDate: "2027-02-10", visitTime: "09:30" },
+    new_values: { visitDate: "2027-02-11", visitTime: "10:00" },
+  };
+  const client = createClient([{ rows: [] }, { rows: [] }, { rows: [payload] }, { rows: [] }]);
+  const repository = createSqlPrintJobRepository({ async connect() { return client; } });
+
+  assert.deepEqual(await repository.getProcessingJobPayload("job-1"), payload);
+  assert.equal(client.calls[1].sql, "SELECT set_config('app.actor_role', $1, true)");
+  const query = client.calls.find(({ sql }) => /JOIN reservation_events/i.test(sql));
+  assert.ok(query);
+  assert.match(query.sql, /JOIN reservations/i);
+  assert.match(query.sql, /JOIN clinics/i);
+  assert.match(query.sql, /WHERE print_jobs\.id = \$1 AND print_jobs\.status = 'processing'/i);
+  assert.doesNotMatch(query.sql, /phone_number/i);
+  assert.deepEqual(query.parameters, ["job-1"]);
+});
+
+test("print queue returns null when the requested job is not processing", async () => {
+  const client = createClient([{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }]);
+  const repository = createSqlPrintJobRepository({ async connect() { return client; } });
+
+  assert.equal(await repository.getProcessingJobPayload("job-1"), null);
+});

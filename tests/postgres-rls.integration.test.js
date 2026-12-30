@@ -89,8 +89,11 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     );
     assert.deepEqual(clinicReschedule.rows.map(({ id }) => id), [reservationA]);
     const clinicRescheduleEvent = await client.query(
-      `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
-       VALUES ($1, $2, 'rescheduled', 'clinic', '{"visitDate":"2027-01-07","visitTime":"10:30"}') RETURNING id`,
+      `INSERT INTO reservation_events
+        (reservation_id, clinic_id, event_type, changed_by_role, previous_values, new_values)
+       VALUES ($1, $2, 'rescheduled', 'clinic',
+         '{"visitDate":"2027-01-01","visitTime":"09:00"}',
+         '{"visitDate":"2027-01-07","visitTime":"10:30"}') RETURNING id`,
       [reservationA, clinicA],
     );
     const printJobId = randomUUID();
@@ -118,6 +121,12 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     assert.deepEqual(hiddenPrintJob.rows, []);
 
     await client.query("SELECT set_config('app.actor_role', $1, true)", ["hospital_staff"]);
+    await client.query("RESET app.clinic_id");
+    const hiddenPendingEvent = await client.query(
+      "SELECT id FROM reservation_events WHERE id = $1",
+      [clinicRescheduleEvent.rows[0].id],
+    );
+    assert.deepEqual(hiddenPendingEvent.rows, []);
     const hospitalVisible = await client.query(
       "SELECT id FROM reservations WHERE clinic_id IN ($1, $2) ORDER BY id",
       [clinicA, clinicB],
@@ -142,11 +151,20 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     assert.deepEqual(hospitalClaim.rows.map(({ status, attempt_count }) => ({ status, attempt_count })), [
       { status: "processing", attempt_count: 1 },
     ]);
+    const hospitalPayload = await client.query(
+      "SELECT previous_values, new_values FROM reservation_events WHERE id = $1",
+      [clinicRescheduleEvent.rows[0].id],
+    );
+    assert.deepEqual(hospitalPayload.rows, [{
+      previous_values: { visitDate: "2027-01-01", visitTime: "09:00" },
+      new_values: { visitDate: "2027-01-07", visitTime: "10:30" },
+    }]);
     const hospitalCompletion = await client.query(
       "UPDATE print_jobs SET status = 'sent', lease_expires_at = NULL WHERE id = $1 RETURNING status",
       [hospitalPrintJob.rows[0].id],
     );
     assert.deepEqual(hospitalCompletion.rows, [{ status: "sent" }]);
+    await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicA]);
     const hospitalRescheduleEvent = await client.query(
       `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
        VALUES ($1, $2, 'rescheduled', 'hospital_staff', '{"visitDate":"2027-01-08","visitTime":"11:30"}') RETURNING id`,

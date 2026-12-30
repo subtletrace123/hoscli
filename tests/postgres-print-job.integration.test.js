@@ -13,6 +13,7 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
   const pool = createPostgresPool();
   const clinicId = randomUUID();
   const reservationId = randomUUID();
+  const eventIds = [];
   const jobIds = [];
 
   try {
@@ -31,6 +32,7 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
          VALUES ($1, $2, 'rescheduled', 'clinic', $3::jsonb) RETURNING id`,
         [reservationId, clinicId, JSON.stringify({ visitDate: `2027-03-0${index + 2}`, visitTime: "10:00" })],
       );
+      eventIds.push(event.rows[0].id);
       const job = await pool.query(
         "INSERT INTO print_jobs (clinic_id, reservation_id, reservation_event_id) VALUES ($1, $2, $3) RETURNING id",
         [clinicId, reservationId, event.rows[0].id],
@@ -49,6 +51,31 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
     assert.ok(concurrentClaims.flat().every(({ status, attempt_count }) => status === "processing" && attempt_count === 1));
 
     const abandonedJobId = jobIds[0];
+    const payload = await repository.getProcessingJobPayload(abandonedJobId);
+    assert.deepEqual({
+      job_id: payload.job_id,
+      status: payload.status,
+      attempt_count: payload.attempt_count,
+      event_id: payload.event_id,
+      reservation_number: payload.reservation_number,
+      clinic_name: payload.clinic_name,
+      patient_name: payload.patient_name,
+      birth_date: payload.birth_date,
+      previous_values: payload.previous_values,
+      new_values: payload.new_values,
+    }, {
+      job_id: abandonedJobId,
+      status: "processing",
+      attempt_count: 1,
+      event_id: eventIds[0],
+      reservation_number: "PRINT-TEST",
+      clinic_name: "Synthetic Print Job Clinic",
+      patient_name: "Synthetic Patient",
+      birth_date: "1985-03-14",
+      previous_values: null,
+      new_values: { visitDate: "2027-03-02", visitTime: "10:00" },
+    });
+    assert.ok(payload.changed_at instanceof Date);
     await pool.query(
       "UPDATE print_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
       [abandonedJobId],
