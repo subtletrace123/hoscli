@@ -100,6 +100,11 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       [printJobId, clinicA, reservationA, clinicRescheduleEvent.rows[0].id],
     );
     await client.query("SELECT set_config('app.clinic_id', $1, true)", [clinicB]);
+    const clinicPrintJobUpdate = await client.query(
+      "UPDATE print_jobs SET status = 'failed' WHERE id = $1 RETURNING id",
+      [printJobId],
+    );
+    assert.deepEqual(clinicPrintJobUpdate.rows, []);
     await assertRejectedWithoutAbortingTransaction(client,
       () => client.query(
         `INSERT INTO print_jobs (clinic_id, reservation_id, reservation_event_id)
@@ -127,6 +132,21 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
     const hospitalPrintJob = await client.query("SELECT id, status FROM print_jobs WHERE reservation_id = $1", [reservationA]);
     assert.equal(hospitalPrintJob.rows.length, 1);
     assert.equal(hospitalPrintJob.rows[0].status, "pending");
+    const hospitalClaim = await client.query(
+      `UPDATE print_jobs
+       SET status = 'processing', attempt_count = attempt_count + 1,
+           lease_expires_at = now() + interval '1 minute'
+       WHERE id = $1 RETURNING id, status, attempt_count`,
+      [hospitalPrintJob.rows[0].id],
+    );
+    assert.deepEqual(hospitalClaim.rows.map(({ status, attempt_count }) => ({ status, attempt_count })), [
+      { status: "processing", attempt_count: 1 },
+    ]);
+    const hospitalCompletion = await client.query(
+      "UPDATE print_jobs SET status = 'sent', lease_expires_at = NULL WHERE id = $1 RETURNING status",
+      [hospitalPrintJob.rows[0].id],
+    );
+    assert.deepEqual(hospitalCompletion.rows, [{ status: "sent" }]);
     const hospitalRescheduleEvent = await client.query(
       `INSERT INTO reservation_events (reservation_id, clinic_id, event_type, changed_by_role, new_values)
        VALUES ($1, $2, 'rescheduled', 'hospital_staff', '{"visitDate":"2027-01-08","visitTime":"11:30"}') RETURNING id`,
