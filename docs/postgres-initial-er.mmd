@@ -89,6 +89,7 @@ erDiagram
         bigint reservation_event_id FK_UK
         text status
         integer attempt_count
+        timestamptz lease_expires_at
         timestamptz created_at
         timestamptz updated_at
     }
