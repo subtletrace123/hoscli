@@ -61,7 +61,7 @@ const MARK_PRINT_JOB_FAILED_QUERY = `
 
 const PRINT_JOB_PAYLOAD_QUERY = `
   SELECT print_jobs.id AS job_id, print_jobs.status, print_jobs.attempt_count,
-         reservation_events.id AS event_id, reservation_events.changed_at,
+         reservation_events.id AS event_id, reservation_events.event_type, reservation_events.changed_at,
          reservation_events.previous_values, reservation_events.new_values,
          reservations.reservation_number, reservations.patient_name,
          reservations.birth_date::text AS birth_date, clinics.name AS clinic_name
