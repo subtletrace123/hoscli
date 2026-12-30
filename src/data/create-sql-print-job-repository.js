@@ -59,6 +59,24 @@ const MARK_PRINT_JOB_FAILED_QUERY = `
   RETURNING id, status, attempt_count
 `;
 
+const PRINT_JOB_PAYLOAD_QUERY = `
+  SELECT print_jobs.id AS job_id, print_jobs.status, print_jobs.attempt_count,
+         reservation_events.id AS event_id, reservation_events.changed_at,
+         reservation_events.previous_values, reservation_events.new_values,
+         reservations.reservation_number, reservations.patient_name,
+         reservations.birth_date::text AS birth_date, clinics.name AS clinic_name
+  FROM print_jobs
+  JOIN reservation_events
+    ON reservation_events.id = print_jobs.reservation_event_id
+   AND reservation_events.clinic_id = print_jobs.clinic_id
+   AND reservation_events.reservation_id = print_jobs.reservation_id
+  JOIN reservations
+    ON reservations.id = print_jobs.reservation_id
+   AND reservations.clinic_id = print_jobs.clinic_id
+  JOIN clinics ON clinics.id = print_jobs.clinic_id
+  WHERE print_jobs.id = $1 AND print_jobs.status = 'processing'
+`;
+
 function invalidBatchSize() {
   const error = new RangeError(`Print job batch size must be an integer from 1 to ${MAX_BATCH_SIZE}`);
   error.code = "INVALID_PRINT_JOB_BATCH_SIZE";
@@ -98,6 +116,12 @@ function createSqlPrintJobRepository(db, {
         return result.rows[0] ?? null;
       });
     },
+    async getProcessingJobPayload(jobId) {
+      return withHospitalRlsScope(db, async (client) => {
+        const result = await client.query(PRINT_JOB_PAYLOAD_QUERY, [jobId]);
+        return result.rows[0] ?? null;
+      });
+    },
   };
 }
 
@@ -111,4 +135,5 @@ module.exports = {
   CLAIM_PRINT_JOBS_QUERY,
   MARK_PRINT_JOB_SENT_QUERY,
   MARK_PRINT_JOB_FAILED_QUERY,
+  PRINT_JOB_PAYLOAD_QUERY,
 };
