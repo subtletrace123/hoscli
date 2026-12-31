@@ -12,6 +12,8 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
 }, async () => {
   const pool = createPostgresPool();
   const clinicId = randomUUID();
+  const hospitalAccountId = randomUUID();
+  const hospitalLoginId = `print-audit-${hospitalAccountId}`;
   const reservationId = randomUUID();
   const eventIds = [];
   const jobIds = [];
@@ -19,6 +21,10 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
   try {
     await runPostgresMigrations(pool, path.join(__dirname, "..", "migrations"));
     await pool.query("INSERT INTO clinics (id, name) VALUES ($1, 'Synthetic Print Job Clinic')", [clinicId]);
+    await pool.query(
+      "INSERT INTO accounts (id, login_id, role, password_hash) VALUES ($1, $2, 'hospital_staff', 'test-hash')",
+      [hospitalAccountId, hospitalLoginId],
+    );
     await pool.query(
       `INSERT INTO reservations
         (id, clinic_id, reservation_number, patient_name, birth_date, referral_category, visit_date, visit_time)
@@ -42,8 +48,8 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
 
     const repository = createSqlPrintJobRepository(pool);
     const concurrentClaims = await Promise.all([
-      repository.claimPendingJobs(1),
-      repository.claimPendingJobs(1),
+      repository.claimPendingJobs(1, hospitalAccountId),
+      repository.claimPendingJobs(1, hospitalAccountId),
     ]);
     const claimedIds = concurrentClaims.flat().map(({ id }) => id);
     assert.equal(claimedIds.length, 2);
@@ -80,28 +86,63 @@ test("PostgreSQL print jobs are claimed once, reclaimed after lease expiry, and 
       "UPDATE print_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
       [abandonedJobId],
     );
-    const reclaimed = await repository.claimPendingJobs(1);
+    const reclaimed = await repository.claimPendingJobs(1, hospitalAccountId);
     assert.deepEqual(reclaimed.map(({ id, attempt_count }) => ({ id, attempt_count })), [{ id: abandonedJobId, attempt_count: 2 }]);
 
-    assert.deepEqual(await repository.markFailed(abandonedJobId, { retryable: true }), {
+    assert.deepEqual(await repository.markFailed(abandonedJobId, { retryable: true, actorAccountId: hospitalAccountId }), {
       id: abandonedJobId, status: "pending", attempt_count: 2,
     });
     for (let attempt = 3; attempt <= 5; attempt += 1) {
-      const [claimed] = await repository.claimPendingJobs(1);
+      const [claimed] = await repository.claimPendingJobs(1, hospitalAccountId);
       assert.equal(claimed.id, abandonedJobId);
       assert.equal(claimed.attempt_count, attempt);
-      const result = await repository.markFailed(abandonedJobId, { retryable: true });
+      const result = await repository.markFailed(abandonedJobId, { retryable: true, actorAccountId: hospitalAccountId });
       assert.equal(result.status, attempt === 5 ? "failed" : "pending");
     }
 
     const otherJob = jobIds[1];
-    assert.deepEqual(await repository.markSent(otherJob), { id: otherJob, status: "sent", attempt_count: 1 });
+    assert.deepEqual(await repository.markSent(otherJob, hospitalAccountId), { id: otherJob, status: "sent", attempt_count: 1 });
     assert.equal(await repository.markSent(otherJob), null);
+
+    const printAudit = await pool.query(
+      `SELECT event_type, account_id, clinic_id, created_at, details
+       FROM audit_logs WHERE details ->> 'printJobId' = $1 ORDER BY id`,
+      [otherJob],
+    );
+    assert.deepEqual(printAudit.rows.map(({ event_type, account_id, clinic_id, details }) => ({
+      event_type, account_id, clinic_id, details,
+    })), [
+      {
+        event_type: "hospital_print_job_claimed",
+        account_id: hospitalAccountId,
+        clinic_id: clinicId,
+        details: { printJobId: otherJob, attemptCount: 1 },
+      },
+      {
+        event_type: "hospital_print_job_sent",
+        account_id: hospitalAccountId,
+        clinic_id: clinicId,
+        details: { printJobId: otherJob, attemptCount: 1 },
+      },
+    ]);
+    assert.ok(printAudit.rows.every(({ created_at }) => created_at instanceof Date));
+
+    const failureAudit = await pool.query(
+      "SELECT details FROM audit_logs WHERE event_type = 'hospital_print_job_failed' AND details ->> 'printJobId' = $1",
+      [abandonedJobId],
+    );
+    assert.equal(failureAudit.rows.length, 4);
+    assert.ok(failureAudit.rows.every(({ details }) => details.errorCode === "PRINT_FAILED" && details.retryable));
   } finally {
+    await pool.query(
+      "DELETE FROM audit_logs WHERE details ->> 'printJobId' = ANY($1::text[])",
+      [jobIds],
+    );
     await pool.query("DELETE FROM print_jobs WHERE clinic_id = $1", [clinicId]);
     await pool.query("DELETE FROM reservation_events WHERE clinic_id = $1", [clinicId]);
     await pool.query("DELETE FROM reservations WHERE clinic_id = $1", [clinicId]);
     await pool.query("DELETE FROM clinics WHERE id = $1", [clinicId]);
+    await pool.query("DELETE FROM accounts WHERE id = $1", [hospitalAccountId]);
     await pool.end();
   }
 });

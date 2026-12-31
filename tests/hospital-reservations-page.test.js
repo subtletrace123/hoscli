@@ -16,6 +16,8 @@ test("hospital reservation page loads filtered reservations and supports cancel 
   assert.match(script, /api\/hospital\/reservations/);
   assert.match(script, /api\/hospital\/print-jobs\/claim/);
   assert.match(script, /api\/hospital\/print-jobs\//);
+  assert.match(script, /印刷失敗を記録/);
+  assert.match(script, /JSON\.stringify\(failed \? \{ failed: true \}/);
   assert.match(script, /method:\s*'PATCH'/);
   assert.match(script, /visitDate/);
   assert.match(script, /credentials:\s*'same-origin'/);

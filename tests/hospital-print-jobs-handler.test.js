@@ -28,9 +28,10 @@ test("hospital print jobs require a hospital session", async () => {
 
 test("hospital staff can claim pending print jobs with a bounded batch size", async () => {
   let receivedLimit;
+  let receivedActor;
   const jobs = [{ id: printJobId, status: "processing" }];
   const handler = createHospitalPrintJobsHandler({
-    repository: { async claimPendingJobs(limit) { receivedLimit = limit; return jobs; } },
+    repository: { async claimPendingJobs(limit, actor) { receivedLimit = limit; receivedActor = actor; return jobs; } },
   });
 
   assert.deepEqual(await handler({ method: "POST", action: "claim", session: hospitalSession, body: { limit: 2 } }), {
@@ -38,6 +39,7 @@ test("hospital staff can claim pending print jobs with a bounded batch size", as
     body: { jobs },
   });
   assert.equal(receivedLimit, 2);
+  assert.equal(receivedActor, hospitalSession.accountId);
 });
 
 test("hospital staff can retrieve printable HTML only for a processing print job", async () => {
@@ -64,15 +66,33 @@ test("hospital staff cannot retrieve another or completed job slip", async () =>
 
 test("hospital staff can mark a processing print job sent after printing", async () => {
   let markedJobId;
+  let markedActor;
   const resultJob = { id: printJobId, status: "sent", attempt_count: 1 };
   const handler = createHospitalPrintJobsHandler({
-    repository: { async markSent(jobId) { markedJobId = jobId; return resultJob; } },
+    repository: { async markSent(jobId, actor) { markedJobId = jobId; markedActor = actor; return resultJob; } },
   });
 
   assert.deepEqual(await handler({
-    method: "PATCH", action: "sent", printJobId, session: hospitalSession, body: { printed: true },
+    method: "PATCH", action: "result", printJobId, session: hospitalSession, body: { printed: true },
   }), { status: 200, body: { job: resultJob } });
   assert.equal(markedJobId, printJobId);
+  assert.equal(markedActor, hospitalSession.accountId);
+});
+
+test("hospital staff can record a print failure for retry with a safe error code", async () => {
+  let failure;
+  const job = { id: printJobId, status: "pending", attempt_count: 1 };
+  const handler = createHospitalPrintJobsHandler({
+    repository: { async markFailed(jobId, options) { failure = { jobId, options }; return job; } },
+  });
+
+  assert.deepEqual(await handler({
+    method: "PATCH", action: "result", printJobId, session: hospitalSession, body: { failed: true },
+  }), { status: 200, body: { job } });
+  assert.deepEqual(failure, {
+    jobId: printJobId,
+    options: { retryable: true, actorAccountId: hospitalSession.accountId, errorCode: "PRINT_FAILED" },
+  });
 });
 
 test("hospital print jobs reject malformed claim limits and print confirmations", async () => {
@@ -83,7 +103,7 @@ test("hospital print jobs reject malformed claim limits and print confirmations"
     { status: 400, code: "INVALID_PRINT_JOB_REQUEST" },
   );
   await assert.rejects(
-    handler({ method: "PATCH", action: "sent", printJobId, session: hospitalSession, body: {} }),
+    handler({ method: "PATCH", action: "result", printJobId, session: hospitalSession, body: {} }),
     { status: 400, code: "INVALID_PRINT_JOB_REQUEST" },
   );
 });

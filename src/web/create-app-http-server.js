@@ -275,7 +275,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         body,
         reservationId,
         printJobId: isHospitalPrintJobClaim ? undefined : printJobId,
-        action: isHospitalPrintJobClaim ? "claim" : hospitalPrintJobSlipPath ? "slip" : hospitalPrintJobPath ? "sent" : undefined,
+        action: isHospitalPrintJobClaim ? "claim" : hospitalPrintJobSlipPath ? "slip" : hospitalPrintJobPath ? "result" : undefined,
         notificationId,
         calendarDate,
       });
