@@ -513,7 +513,7 @@ test("HTTP server hides unexpected authentication and database errors", async (t
     clinicLoginHandler: async () => { throw new Error("connection string leaked"); },
   });
 
-  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+  const response = await fetch(`${baseUrl}/api/clinic/login?loginId=patient-secret`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
     body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
@@ -528,11 +528,12 @@ test("HTTP server hides unexpected authentication and database errors", async (t
   assert.equal(logs[0].event, "http_server_error");
   assert.equal(logs[0].requestId, response.headers.get("x-request-id"));
   assert.equal(logs[0].method, "POST");
+  assert.equal(logs[0].route, "/api/clinic/login");
   assert.equal(logs[0].status, 500);
   assert.equal(logs[0].errorName, "Error");
   assert.equal(logs[0].errorCode, "UNCLASSIFIED");
   assert.ok(!Number.isNaN(Date.parse(logs[0].timestamp)));
-  assert.doesNotMatch(JSON.stringify(logs), /connection string leaked|secret/);
+  assert.doesNotMatch(JSON.stringify(logs), /connection string leaked|patient-secret|secret/);
 });
 
 test("HTTP server preserves safe authentication status and rate-limit responses", async (t) => {
@@ -560,6 +561,21 @@ test("HTTP server preserves safe authentication status and rate-limit responses"
     assert.equal((await response.json()).error.code, expectedCode);
   }
   assert.deepEqual(logs, []);
+});
+
+test("HTTP error log uses a route template without reservation IDs or query values", async (t) => {
+  const logs = [];
+  const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";
+  const baseUrl = await startServer(t, {
+    logger: { error(entry) { logs.push(entry); } },
+    clinicReservationsHandler: async () => { throw new Error("unexpected repository failure"); },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/reservations/${reservationId}?patientName=Sensitive%20Name`);
+
+  assert.equal(response.status, 500);
+  assert.equal(logs[0].route, "/api/clinic/reservations/:id");
+  assert.doesNotMatch(JSON.stringify(logs), new RegExp(`${reservationId}|Sensitive Name`));
 });
 
 test("HTTP server still returns a safe response when the error logger fails", async (t) => {
