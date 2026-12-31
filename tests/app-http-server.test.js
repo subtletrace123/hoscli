@@ -46,6 +46,54 @@ test("HTTP server routes health and clinic login and serializes the secure respo
   assert.equal(receivedRequest.headers.cookie, "theme=dark");
 });
 
+test("HTTP server keeps liveness green and reports database readiness separately", async (t) => {
+  const baseUrl = await startServer(t, {
+    readinessCheck: async () => false,
+    clinicLoginHandler: null,
+  });
+
+  const health = await fetch(`${baseUrl}/healthz`);
+  const readiness = await fetch(`${baseUrl}/readyz`);
+
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok" });
+  assert.equal(readiness.status, 503);
+  assert.deepEqual(await readiness.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Service is not ready" },
+  });
+});
+
+test("HTTP server reports ready only after the database readiness check succeeds", async (t) => {
+  let checks = 0;
+  const baseUrl = await startServer(t, {
+    readinessCheck: async () => {
+      checks += 1;
+      return true;
+    },
+    clinicLoginHandler: null,
+  });
+
+  const response = await fetch(`${baseUrl}/readyz`);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ready" });
+  assert.equal(checks, 1);
+});
+
+test("HTTP server hides database readiness errors", async (t) => {
+  const baseUrl = await startServer(t, {
+    readinessCheck: async () => { throw new Error("database password leaked"); },
+    clinicLoginHandler: null,
+  });
+
+  const response = await fetch(`${baseUrl}/readyz`);
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Service is not ready" },
+  });
+});
+
 test("HTTP server serves the login, reservation, and slot pages with their assets", async (t) => {
   const baseUrl = await startServer(t, { clinicLoginHandler: null });
   const clinicLogin = await fetch(`${baseUrl}/`);

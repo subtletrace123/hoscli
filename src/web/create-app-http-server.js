@@ -171,7 +171,21 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalPrintJobsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null, logger = defaultLogger }) {
+function createAppHttpServer({
+  clinicLoginHandler,
+  clinicReservationsHandler = null,
+  clinicNotificationsHandler = null,
+  hospitalReservationsHandler = null,
+  hospitalPrintJobsHandler = null,
+  hospitalReservationSlotsHandler = null,
+  clinicReservationSlotsHandler = null,
+  passwordChangeHandler = null,
+  hospitalLoginHandler = null,
+  adminLoginHandler = null,
+  adminCalendarClosuresHandler = null,
+  readinessCheck = async () => false,
+  logger = defaultLogger,
+}) {
   return createServer(async (request, response) => {
     const requestId = randomUUID();
     let requestUrl;
@@ -208,6 +222,26 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         return;
       }
       writeJson(response, 200, { status: "ok" });
+      return;
+    }
+
+    if (pathname === "/readyz") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        writeError(response, createHttpError(405, "METHOD_NOT_ALLOWED", "Method not allowed"));
+        return;
+      }
+      try {
+        if (await readinessCheck() === true) {
+          writeJson(response, 200, { status: "ready" });
+          return;
+        }
+      } catch {
+        // Keep database details out of the public readiness response.
+      }
+      writeJson(response, 503, {
+        error: { code: "SERVICE_UNAVAILABLE", message: "Service is not ready" },
+      });
       return;
     }
 

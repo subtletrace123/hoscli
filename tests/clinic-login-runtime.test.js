@@ -11,6 +11,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   });
 
   assert.equal(runtime.clinicLoginHandler, null);
+  assert.equal(await runtime.checkDatabase(), false);
   assert.equal(runtime.adminLoginHandler, null);
   assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(runtime.clinicNotificationsHandler, null);
@@ -21,6 +22,24 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   assert.equal(runtime.passwordChangeHandler, null);
   assert.equal(runtime.adminCalendarClosuresHandler, null);
   assert.equal(poolCreated, false);
+  await runtime.close();
+});
+
+test("clinic login runtime checks database readiness without exposing database results", async () => {
+  const queries = [];
+  const runtime = createClinicLoginRuntime({
+    environment: { NODE_ENV: "development", DATABASE_URL: "postgres://dev-db" },
+    createPool: () => ({
+      async query(query) {
+        queries.push(query);
+        return { rows: [{ private_data: "must not be returned" }] };
+      },
+      async end() {},
+    }),
+  });
+
+  assert.equal(await runtime.checkDatabase(), true);
+  assert.deepEqual(queries, [{ text: "SELECT 1", query_timeout: 5000 }]);
   await runtime.close();
 });
 

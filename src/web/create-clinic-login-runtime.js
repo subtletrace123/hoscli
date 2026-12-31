@@ -37,7 +37,21 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, hospitalPrintJobsHandler: null, hospitalReservationSlotsHandler: null, clinicReservationSlotsHandler: null, passwordChangeHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, clinicNotificationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return {
+      clinicLoginHandler: null,
+      hospitalLoginHandler: null,
+      hospitalReservationsHandler: null,
+      hospitalPrintJobsHandler: null,
+      hospitalReservationSlotsHandler: null,
+      clinicReservationSlotsHandler: null,
+      passwordChangeHandler: null,
+      adminLoginHandler: null,
+      clinicReservationsHandler: null,
+      clinicNotificationsHandler: null,
+      adminCalendarClosuresHandler: null,
+      async checkDatabase() { return false; },
+      async close() {},
+    };
   }
 
   const pool = createPool({ environment });
@@ -159,6 +173,10 @@ function createClinicLoginRuntime(options = {}) {
     clinicReservationsHandler,
     clinicNotificationsHandler,
     adminCalendarClosuresHandler,
+    async checkDatabase() {
+      await pool.query({ text: "SELECT 1", query_timeout: 5000 });
+      return true;
+    },
     close: () => pool.end(),
   };
 }
