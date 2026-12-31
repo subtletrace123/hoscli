@@ -30,6 +30,7 @@ function createPostgresPool(options = {}) {
   return new PoolClass({
     connectionString,
     ssl: sslMode === "require" ? { rejectUnauthorized: true } : false,
+    connectionTimeoutMillis: 5000,
   });
 }
 

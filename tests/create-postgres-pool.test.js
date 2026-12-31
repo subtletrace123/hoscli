@@ -32,6 +32,7 @@ test("PostgreSQL pool verifies TLS by default", () => {
 
   assert.equal(options.connectionString, "postgres://user:secret@db.example.test/hoscli");
   assert.deepEqual(options.ssl, { rejectUnauthorized: true });
+  assert.equal(options.connectionTimeoutMillis, 5000);
 });
 
 test("PostgreSQL pool allows TLS to be explicitly disabled for local development", () => {

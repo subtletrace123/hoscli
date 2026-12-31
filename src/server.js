@@ -17,6 +17,7 @@ const server = createAppHttpServer({
   clinicReservationsHandler: runtime.clinicReservationsHandler,
   clinicNotificationsHandler: runtime.clinicNotificationsHandler,
   adminCalendarClosuresHandler: runtime.adminCalendarClosuresHandler,
+  readinessCheck: runtime.checkDatabase,
 });
 
 server.listen(port, "0.0.0.0");
