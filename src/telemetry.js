@@ -1,13 +1,13 @@
 function initializeTelemetry({
   connectionString = process.env.APPLICATIONINSIGHTS_CONNECTION_STRING,
-  loadDistro = () => require("@microsoft/opentelemetry").useMicrosoftOpenTelemetry,
+  loadDistro = () => require("@microsoft/opentelemetry"),
 } = {}) {
   if (typeof connectionString !== "string" || connectionString.trim() === "") {
-    return false;
+    return null;
   }
 
-  const useMicrosoftOpenTelemetry = loadDistro();
-  useMicrosoftOpenTelemetry({
+  const distro = loadDistro();
+  distro.useMicrosoftOpenTelemetry({
     azureMonitor: {
       azureMonitorExporterOptions: { connectionString },
     },
@@ -17,7 +17,9 @@ function initializeTelemetry({
       postgreSql: { enabled: false },
     },
   });
-  return true;
+  return {
+    shutdown: () => distro.shutdownMicrosoftOpenTelemetry(),
+  };
 }
 
 module.exports = { initializeTelemetry };
