@@ -32,6 +32,17 @@ test("Azure development Bicep protects bootstrap credentials and runs supported 
   assert.doesNotMatch(bicep, /output\s+\w*(?:password|secret|connectionString)/i);
 });
 
+test("Azure development infrastructure provisions searchable logs with resource-scoped access", async () => {
+  const bicep = await readFile(bicepPath, "utf8");
+
+  assert.match(bicep, /Microsoft\.OperationalInsights\/workspaces@/);
+  assert.match(bicep, /retentionInDays:\s*30/);
+  assert.match(bicep, /enableLogAccessUsingOnlyResourcePermissions:\s*true/);
+  assert.match(bicep, /Microsoft\.Insights\/components@/);
+  assert.match(bicep, /WorkspaceResourceId:\s*logAnalyticsWorkspace\.id/);
+  assert.match(bicep, /APPLICATIONINSIGHTS_CONNECTION_STRING:\s*applicationInsights\.properties\.ConnectionString/);
+});
+
 test("Azure Web App resolves its least-privilege database URL from Key Vault", async () => {
   const bicep = await readFile(bicepPath, "utf8");
 
@@ -55,4 +66,13 @@ test("README links to the Azure development infrastructure guide", async () => {
   const readme = await readFile("README.md", "utf8");
 
   assert.match(readme, /\[Azure development infrastructure\]\(\.\/infra\/dev\/README\.md\)/);
+});
+
+test("Azure development guide documents log search, retention, and data minimization", async () => {
+  const readme = await readFile("infra/dev/README.md", "utf8");
+
+  assert.match(readme, /Application Insights/);
+  assert.match(readme, /30日/);
+  assert.match(readme, /患者情報/);
+  assert.match(readme, /Log Analytics/);
 });

@@ -44,6 +44,14 @@ Node.js 24は現在のApp Service Linuxランタイムで利用できます。�
 
 PostgreSQLはVNet内だけで公開し、App ServiceからVNet経由で接続します。開発PCからDBへ直接接続するにはVPN等が別途必要です。DBマイグレーションを動かすデプロイ手順は、アプリのAzure接続実装と一緒に追加してください。[PostgreSQL Flexible Serverのプライベートネットワーク](https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-private)
 
+## アプリケーションログ
+
+テンプレートは30日保持のLog Analyticsワークスペースと、そこへ接続したApplication Insightsを作成します。App ServiceにはApplication Insightsの接続文字列を環境変数として設定し、アプリの構造化エラーログをAzure Monitorへ送ります。接続文字列は送信先識別子であり、アプリの認証情報は含めません。
+
+ログ閲覧はAzure RBACで必要な担当者に限定してください。ワークスペースはリソース単位の権限でログへアクセスする設定です。開発環境で実患者情報を扱わず、ログにも患者名、予約本文、認証情報を出さないでください。自動HTTP・PostgreSQL計測は停止し、既存の安全なエラーログだけを送信します。
+
+保持期間と取り込み量に応じてAzure料金が発生します。30日は開発時の初期値であり、本番の保存期間は運用・法務要件に基づいて別途決めてください。
+
 ## 検証
 
 Microsoft Bicep CLIでコンパイルとlintを実行できます。

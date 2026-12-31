@@ -7,7 +7,7 @@ const { createSecurityHeaders } = require("./create-security-headers");
 const MAX_JSON_BODY_BYTES = 16 * 1024;
 const defaultLogger = {
   error(entry) {
-    process.stderr.write(`${JSON.stringify(entry)}\n`);
+    console.error(JSON.stringify(entry));
   },
 };
 const STATIC_PAGES = new Map([
