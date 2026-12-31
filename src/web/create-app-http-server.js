@@ -28,6 +28,19 @@ const STATIC_PAGES = new Map([
   ["/hospital-login.js", { file: "hospital-login.js", contentType: "text/javascript; charset=utf-8" }],
   ["/clinic-password-change.js", { file: "clinic-password-change.js", contentType: "text/javascript; charset=utf-8" }],
 ]);
+const SAFE_API_ROUTES = new Set([
+  "/api/clinic/login",
+  "/api/clinic/password-change",
+  "/api/clinic/reservations",
+  "/api/clinic/notifications",
+  "/api/clinic/reservation-slots",
+  "/api/hospital/login",
+  "/api/hospital/reservations",
+  "/api/hospital/reservation-slots",
+  "/api/hospital/print-jobs/claim",
+  "/api/admin/login",
+  "/api/admin/calendar-closures",
+]);
 
 function createHttpError(status, code, message) {
   const error = new Error(message);
@@ -112,13 +125,26 @@ function safeLogToken(value, fallback) {
   return typeof value === "string" && /^[A-Z0-9_]{1,64}$/.test(value) ? value : fallback;
 }
 
-function logServerError(logger, request, requestId, error, status) {
+function safeRouteName(pathname) {
+  if (STATIC_PAGES.has(pathname) || SAFE_API_ROUTES.has(pathname)) return pathname;
+  if (/^\/api\/clinic\/reservations\/[^/]+$/.test(pathname)) return "/api/clinic/reservations/:id";
+  if (/^\/api\/clinic\/notifications\/[^/]+$/.test(pathname)) return "/api/clinic/notifications/:id";
+  if (/^\/api\/hospital\/reservations\/[^/]+$/.test(pathname)) return "/api/hospital/reservations/:id";
+  if (/^\/api\/hospital\/print-jobs\/[^/]+\/slip$/.test(pathname)) return "/api/hospital/print-jobs/:id/slip";
+  if (/^\/api\/hospital\/print-jobs\/[^/]+$/.test(pathname)) return "/api/hospital/print-jobs/:id";
+  if (/^\/api\/admin\/calendar-closures\/[^/]+$/.test(pathname)) return "/api/admin/calendar-closures/:date";
+  if (pathname === "/healthz") return pathname;
+  return "unmatched";
+}
+
+function logServerError(logger, request, requestId, pathname, error, status) {
   try {
     logger?.error?.({
       event: "http_server_error",
       timestamp: new Date().toISOString(),
       requestId,
       method: request.method,
+      route: safeRouteName(pathname),
       status,
       errorName: /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(error?.name ?? "") ? error.name : "Error",
       errorCode: safeLogToken(error?.code, "UNCLASSIFIED"),
@@ -169,7 +195,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         writeStatic(response, content, staticAsset.contentType);
       } catch (error) {
         const unavailable = createHttpError(503, "SERVICE_UNAVAILABLE", "Page is unavailable");
-        logServerError(logger, request, requestId, error, 503);
+        logServerError(logger, request, requestId, pathname, error, 503);
         writeError(response, unavailable, { "x-request-id": requestId });
       }
       return;
@@ -290,7 +316,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const { handler } = route;
     if (typeof handler !== "function") {
       const unavailable = createHttpError(503, "SERVICE_UNAVAILABLE", route.unavailableMessage);
-      logServerError(logger, request, requestId, unavailable, 503);
+      logServerError(logger, request, requestId, pathname, unavailable, 503);
       writeError(response, unavailable, { "x-request-id": requestId });
       return;
     }
@@ -330,7 +356,7 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     } catch (error) {
       const status = errorStatus(error);
       if (status >= 500) {
-        logServerError(logger, request, requestId, error, status);
+        logServerError(logger, request, requestId, pathname, error, status);
         writeError(response, error, { "x-request-id": requestId });
       } else {
         writeError(response, error);
