@@ -39,6 +39,11 @@ test("PostgreSQL RLS hides other clinics and rejects cross-clinic writes", {
       [closureDate],
     );
     await client.query("SET LOCAL ROLE hoscli_app");
+    await assertRejectedWithoutAbortingTransaction(
+      client,
+      () => client.query("SELECT event_type, account_id, details FROM audit_logs"),
+      { code: "42501" },
+    );
     const visibleCalendar = await client.query("SELECT calendar_date::text AS calendar_date FROM calendar_exceptions");
     assert.deepEqual(
       visibleCalendar.rows.map(({ calendar_date }) => calendar_date),

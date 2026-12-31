@@ -22,7 +22,7 @@ function createHospitalPrintJobsHandler({ repository }) {
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_BATCH_SIZE) {
         throw requestError(400, "INVALID_PRINT_JOB_REQUEST", "Invalid print job request");
       }
-      const jobs = await repository.claimPendingJobs(limit);
+      const jobs = await repository.claimPendingJobs(limit, request.session.accountId);
       return { status: 200, body: { jobs } };
     }
 
@@ -40,11 +40,20 @@ function createHospitalPrintJobsHandler({ repository }) {
       };
     }
 
-    if (request.action === "sent" && request.method === "PATCH") {
-      if (!request.body || Object.keys(request.body).length !== 1 || request.body.printed !== true) {
+    if (request.action === "result" && request.method === "PATCH") {
+      if (!request.body || Object.keys(request.body).length !== 1
+        || (request.body.printed !== true && request.body.failed !== true)) {
         throw requestError(400, "INVALID_PRINT_JOB_REQUEST", "Print confirmation is required");
       }
-      const job = await repository.markSent(request.printJobId);
+      const job = request.body.printed === true
+        ? await repository.markSent(request.printJobId, request.session.accountId)
+        : request.body.failed === true
+          ? await repository.markFailed(request.printJobId, {
+            retryable: true,
+            actorAccountId: request.session.accountId,
+            errorCode: "PRINT_FAILED",
+          })
+          : null;
       if (job === null) throw requestError(404, "NOT_FOUND", "Print job not found");
       return { status: 200, body: { job } };
     }

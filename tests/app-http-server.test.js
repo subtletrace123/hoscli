@@ -191,15 +191,20 @@ test("HTTP server routes hospital print job claim, slip, and printed confirmatio
   const sent = await fetch(`${baseUrl}/api/hospital/print-jobs/${printJobId}`, {
     method: "PATCH", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ printed: true }),
   });
+  const failed = await fetch(`${baseUrl}/api/hospital/print-jobs/${printJobId}`, {
+    method: "PATCH", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ failed: true }),
+  });
 
   assert.equal(claim.status, 200);
   assert.equal(slip.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(await slip.text(), "<html>print slip</html>");
   assert.equal(sent.status, 200);
+  assert.equal(failed.status, 200);
   assert.deepEqual(received.map(({ method, action, printJobId: id, body }) => ({ method, action, printJobId: id, body })), [
     { method: "POST", action: "claim", printJobId: undefined, body: { limit: 1 } },
     { method: "GET", action: "slip", printJobId, body: undefined },
-    { method: "PATCH", action: "sent", printJobId, body: { printed: true } },
+    { method: "PATCH", action: "result", printJobId, body: { printed: true } },
+    { method: "PATCH", action: "result", printJobId, body: { failed: true } },
   ]);
 });
 

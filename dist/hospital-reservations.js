@@ -136,7 +136,11 @@ claimPrintJobsButton.addEventListener('click', async () => {
       printed.type = 'button';
       printed.dataset.action = 'printed';
       printed.textContent = '印刷済みにする';
-      item.append(link, ' ', printed);
+      const failed = document.createElement('button');
+      failed.type = 'button';
+      failed.dataset.action = 'failed';
+      failed.textContent = '印刷失敗を記録';
+      item.append(link, ' ', printed, ' ', failed);
       printJobList.append(item);
     }
     printJobMessage.textContent = data.jobs.length
@@ -150,20 +154,25 @@ claimPrintJobsButton.addEventListener('click', async () => {
   }
 });
 printJobList.addEventListener('click', async (event) => {
-  if (event.target.dataset.action !== 'printed') return;
+  const action = event.target.dataset.action;
+  if (action !== 'printed' && action !== 'failed') return;
   const item = event.target.closest('li');
-  if (!window.confirm('この連絡票を印刷済みとして記録しますか？')) return;
+  const failed = action === 'failed';
+  if (!window.confirm(failed ? '印刷失敗を記録して再試行対象にしますか？' : 'この連絡票を印刷済みとして記録しますか？')) return;
   event.target.disabled = true;
   try {
     const response = await fetch(`/api/hospital/print-jobs/${encodeURIComponent(item.dataset.printJobId)}`, {
       method: 'PATCH', credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ printed: true }),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(failed ? { failed: true } : { printed: true }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message ?? '印刷済みとして記録できませんでした。');
     item.remove();
     printJobMessage.className = 'form-message success';
-    printJobMessage.textContent = '連絡票を印刷済みとして記録しました。';
+    printJobMessage.textContent = failed
+      ? (data.job.status === 'pending' ? '印刷失敗を記録し、再試行対象に戻しました。' : '印刷失敗の上限に達したため、このジョブを停止しました。')
+      : '連絡票を印刷済みとして記録しました。';
   } catch (error) {
     event.target.disabled = false;
     printJobMessage.className = 'form-message error';

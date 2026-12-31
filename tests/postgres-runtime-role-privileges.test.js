@@ -29,6 +29,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON clinic_reservation_counters TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON login_failure_states TO hoscli_app/i);
   assert.match(migration, /GRANT INSERT ON audit_logs TO hoscli_app/i);
+  assert.doesNotMatch(migration, /GRANT\s+SELECT[^;]*ON audit_logs/i);
   assert.match(migration, /GRANT INSERT ON reservation_events TO hoscli_app/i);
   assert.match(migration, /GRANT SELECT, INSERT ON clinic_notifications TO hoscli_app/i);
   assert.match(migration, /GRANT UPDATE \(acknowledged_at\) ON clinic_notifications TO hoscli_app/i);
