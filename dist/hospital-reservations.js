@@ -6,6 +6,9 @@ const previousButton = document.querySelector('#previous-page');
 const nextButton = document.querySelector('#next-page');
 const pageLabel = document.querySelector('#page-label');
 let offset = 0;
+const claimPrintJobsButton = document.querySelector('#claim-print-jobs');
+const printJobMessage = document.querySelector('#print-job-message');
+const printJobList = document.querySelector('#print-job-list');
 
 function addCell(row, value) {
   const cell = document.createElement('td');
@@ -108,6 +111,64 @@ filters.addEventListener('submit', (event) => {
   event.preventDefault();
   offset = 0;
   loadReservations();
+});
+claimPrintJobsButton.addEventListener('click', async () => {
+  claimPrintJobsButton.disabled = true;
+  printJobMessage.className = 'form-message';
+  printJobMessage.textContent = '';
+  printJobList.replaceChildren();
+  try {
+    const response = await fetch('/api/hospital/print-jobs/claim', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ limit: 10 }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message ?? '連絡票を取得できませんでした。');
+    for (const job of data.jobs) {
+      const item = document.createElement('li');
+      item.dataset.printJobId = job.id;
+      const link = document.createElement('a');
+      link.href = `/api/hospital/print-jobs/${encodeURIComponent(job.id)}/slip`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = '変更連絡票を開く';
+      const printed = document.createElement('button');
+      printed.type = 'button';
+      printed.dataset.action = 'printed';
+      printed.textContent = '印刷済みにする';
+      item.append(link, ' ', printed);
+      printJobList.append(item);
+    }
+    printJobMessage.textContent = data.jobs.length
+      ? `${data.jobs.length}件の連絡票を取得しました。印刷後に印刷済みとして記録してください。`
+      : '未処理の連絡票はありません。';
+  } catch (error) {
+    printJobMessage.textContent = error.message;
+    printJobMessage.classList.add('error');
+  } finally {
+    claimPrintJobsButton.disabled = false;
+  }
+});
+printJobList.addEventListener('click', async (event) => {
+  if (event.target.dataset.action !== 'printed') return;
+  const item = event.target.closest('li');
+  if (!window.confirm('この連絡票を印刷済みとして記録しますか？')) return;
+  event.target.disabled = true;
+  try {
+    const response = await fetch(`/api/hospital/print-jobs/${encodeURIComponent(item.dataset.printJobId)}`, {
+      method: 'PATCH', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ printed: true }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message ?? '印刷済みとして記録できませんでした。');
+    item.remove();
+    printJobMessage.className = 'form-message success';
+    printJobMessage.textContent = '連絡票を印刷済みとして記録しました。';
+  } catch (error) {
+    event.target.disabled = false;
+    printJobMessage.className = 'form-message error';
+    printJobMessage.textContent = error.message;
+  }
 });
 previousButton.addEventListener('click', () => {
   offset = Math.max(0, offset - PAGE_SIZE);

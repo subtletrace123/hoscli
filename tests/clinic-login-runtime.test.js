@@ -15,6 +15,7 @@ test("clinic login runtime leaves the route unavailable until DATABASE_URL is co
   assert.equal(runtime.clinicReservationsHandler, null);
   assert.equal(runtime.clinicNotificationsHandler, null);
   assert.equal(runtime.hospitalReservationsHandler, null);
+  assert.equal(runtime.hospitalPrintJobsHandler, null);
   assert.equal(runtime.hospitalReservationSlotsHandler, null);
   assert.equal(runtime.clinicReservationSlotsHandler, null);
   assert.equal(runtime.passwordChangeHandler, null);

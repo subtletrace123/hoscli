@@ -170,6 +170,39 @@ test("HTTP server routes hospital reservation list requests to the hospital hand
   assert.equal(received.method, "GET");
 });
 
+test("HTTP server routes hospital print job claim, slip, and printed confirmation requests", async (t) => {
+  const received = [];
+  const printJobId = "d3a0fc49-77fc-41e6-a886-b8f95638eb34";
+  const baseUrl = await startServer(t, {
+    clinicLoginHandler: null,
+    hospitalPrintJobsHandler: async (request) => {
+      received.push(request);
+      if (request.action === "slip") {
+        return { status: 200, contentType: "text/html; charset=utf-8", body: "<html>print slip</html>" };
+      }
+      return { status: 200, body: { action: request.action } };
+    },
+  });
+  const origin = new URL(baseUrl).origin;
+  const claim = await fetch(`${baseUrl}/api/hospital/print-jobs/claim`, {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ limit: 1 }),
+  });
+  const slip = await fetch(`${baseUrl}/api/hospital/print-jobs/${printJobId}/slip`);
+  const sent = await fetch(`${baseUrl}/api/hospital/print-jobs/${printJobId}`, {
+    method: "PATCH", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ printed: true }),
+  });
+
+  assert.equal(claim.status, 200);
+  assert.equal(slip.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await slip.text(), "<html>print slip</html>");
+  assert.equal(sent.status, 200);
+  assert.deepEqual(received.map(({ method, action, printJobId: id, body }) => ({ method, action, printJobId: id, body })), [
+    { method: "POST", action: "claim", printJobId: undefined, body: { limit: 1 } },
+    { method: "GET", action: "slip", printJobId, body: undefined },
+    { method: "PATCH", action: "sent", printJobId, body: { printed: true } },
+  ]);
+});
+
 test("HTTP server routes hospital reservation cancellation to the hospital handler", async (t) => {
   let received;
   const reservationId = "65a1fb56-1f71-4c32-9086-417c2f4b4cd9";

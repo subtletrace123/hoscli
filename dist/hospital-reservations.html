@@ -12,6 +12,13 @@
       <div><p class="eyebrow form-eyebrow">病院事務</p><h1>予約一覧・管理</h1><p class="lead">医院からの予約を確認し、取消や日時変更を行います。</p></div>
       <a href="/hospital/reservation-slots">予約枠設定</a>
     </header>
+    <section class="print-job-panel" aria-labelledby="print-job-heading">
+      <h2 id="print-job-heading">医院からの予約変更連絡票</h2>
+      <p>未処理の連絡票を取り出し、印刷後に印刷済みとして記録します。</p>
+      <button id="claim-print-jobs" type="button">未処理の連絡票を確認</button>
+      <p id="print-job-message" class="form-message" role="status" aria-live="polite"></p>
+      <ul id="print-job-list"></ul>
+    </section>
     <form id="reservation-filters" class="reservation-filters">
       <div class="field"><label for="filter-date">来院日</label><input id="filter-date" name="date" type="date"></div>
       <div class="field"><label for="filter-category">紹介区分</label><select id="filter-category" name="category"><option value="">すべて</option><option>胃</option><option>大腸</option><option>胆嚢</option><option>ヘルニア</option><option>肛門</option><option>乳腺</option><option>その他</option></select></div>
