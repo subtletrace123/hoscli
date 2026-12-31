@@ -2,6 +2,7 @@ const { createPasswordHasher } = require("../auth/create-password-hasher");
 const { createSqlAccountRepository } = require("../data/create-sql-account-repository");
 const { createSqlReservationRepository } = require("../data/create-sql-reservation-repository");
 const { createSqlClinicNotificationRepository } = require("../data/create-sql-clinic-notification-repository");
+const { createSqlPrintJobRepository } = require("../data/create-sql-print-job-repository");
 const { createSqlReservationSlotRepository } = require("../data/create-sql-reservation-slot-repository");
 const { createSqlCalendarRepository } = require("../data/create-sql-calendar-repository");
 const { createSqlAdminTotpCredentialRepository } = require("../data/create-sql-admin-totp-credential-repository");
@@ -15,6 +16,7 @@ const { createSessionAwareHandler } = require("./create-session-aware-handler");
 const { createClinicLoginHandler } = require("./create-clinic-login-handler");
 const { createHospitalStaffLoginHandler } = require("./create-hospital-staff-login-handler");
 const { createHospitalReservationsHandler } = require("./create-hospital-reservations-handler");
+const { createHospitalPrintJobsHandler } = require("./create-hospital-print-jobs-handler");
 const { createHospitalReservationSlotsHandler, createClinicReservationSlotsHandler } = require("./create-reservation-slots-handlers");
 const { createAdminLoginHandler } = require("./create-admin-login-handler");
 const { createClinicReservationsHandler } = require("./create-clinic-reservations-handler");
@@ -35,7 +37,7 @@ function createClinicLoginRuntime(options = {}) {
     environment.DATABASE_URL.trim() === "" ||
     environment.DATABASE_URL.trimStart().startsWith("@Microsoft.KeyVault(")
   ) {
-    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, hospitalReservationSlotsHandler: null, clinicReservationSlotsHandler: null, passwordChangeHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, clinicNotificationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
+    return { clinicLoginHandler: null, hospitalLoginHandler: null, hospitalReservationsHandler: null, hospitalPrintJobsHandler: null, hospitalReservationSlotsHandler: null, clinicReservationSlotsHandler: null, passwordChangeHandler: null, adminLoginHandler: null, clinicReservationsHandler: null, clinicNotificationsHandler: null, adminCalendarClosuresHandler: null, async close() {} };
   }
 
   const pool = createPool({ environment });
@@ -108,6 +110,10 @@ function createClinicLoginRuntime(options = {}) {
     }),
     { sessionRepository, accountRepository, clock },
   );
+  const hospitalPrintJobsHandler = createSessionAwareHandler(
+    createHospitalPrintJobsHandler({ repository: createSqlPrintJobRepository(pool) }),
+    { sessionRepository, accountRepository, clock },
+  );
   const reservationSlotRepository = createSqlReservationSlotRepository(pool);
   const hospitalReservationSlotsHandler = createSessionAwareHandler(
     createHospitalReservationSlotsHandler({
@@ -145,6 +151,7 @@ function createClinicLoginRuntime(options = {}) {
     clinicLoginHandler,
     hospitalLoginHandler,
     hospitalReservationsHandler,
+    hospitalPrintJobsHandler,
     hospitalReservationSlotsHandler,
     clinicReservationSlotsHandler,
     passwordChangeHandler,

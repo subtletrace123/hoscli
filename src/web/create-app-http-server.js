@@ -115,7 +115,7 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalPrintJobsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
   return createServer(async (request, response) => {
     let requestUrl;
     try {
@@ -156,6 +156,9 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     const isClinicPasswordChange = pathname === "/api/clinic/password-change";
     const isHospitalLogin = pathname === "/api/hospital/login";
     const isHospitalReservations = pathname === "/api/hospital/reservations";
+    const isHospitalPrintJobClaim = pathname === "/api/hospital/print-jobs/claim";
+    const hospitalPrintJobSlipPath = pathname.match(/^\/api\/hospital\/print-jobs\/([^/]+)\/slip$/);
+    const hospitalPrintJobPath = pathname.match(/^\/api\/hospital\/print-jobs\/([^/]+)$/);
     const isHospitalReservationSlots = pathname === "/api/hospital/reservation-slots";
     const isClinicReservationSlots = pathname === "/api/clinic/reservation-slots";
     const isAdminLogin = pathname === "/api/admin/login";
@@ -197,12 +200,28 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     }
     const isClinicReservationItem = Boolean(clinicReservationItemPath);
     const isHospitalReservationItem = Boolean(hospitalReservationItemPath);
+    const hospitalPrintJobItemPath = hospitalPrintJobSlipPath ?? hospitalPrintJobPath;
+    let printJobId;
+    if (hospitalPrintJobItemPath) {
+      try {
+        printJobId = decodeURIComponent(hospitalPrintJobItemPath[1]);
+      } catch {
+        writeError(response, createHttpError(400, "INVALID_URL", "Invalid request URL"));
+        return;
+      }
+    }
     const route = isClinicLogin
       ? { handler: clinicLoginHandler, methods: ["POST"], unavailableMessage: "Login is unavailable" }
       : isClinicPasswordChange
         ? { handler: passwordChangeHandler, methods: ["POST"], unavailableMessage: "Password change is unavailable" }
       : isHospitalLogin
         ? { handler: hospitalLoginHandler, methods: ["POST"], unavailableMessage: "Hospital login is unavailable" }
+        : isHospitalPrintJobClaim
+          ? { handler: hospitalPrintJobsHandler, methods: ["POST"], unavailableMessage: "Hospital print jobs are unavailable" }
+          : hospitalPrintJobSlipPath
+            ? { handler: hospitalPrintJobsHandler, methods: ["GET"], unavailableMessage: "Hospital print jobs are unavailable" }
+            : hospitalPrintJobPath
+              ? { handler: hospitalPrintJobsHandler, methods: ["PATCH"], unavailableMessage: "Hospital print jobs are unavailable" }
         : isHospitalReservationItem
           ? { handler: hospitalReservationsHandler, methods: ["PATCH"], unavailableMessage: "Hospital reservations are unavailable" }
           : isHospitalReservationSlots
@@ -255,11 +274,23 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
         headers: request.headers,
         body,
         reservationId,
+        printJobId: isHospitalPrintJobClaim ? undefined : printJobId,
+        action: isHospitalPrintJobClaim ? "claim" : hospitalPrintJobSlipPath ? "slip" : hospitalPrintJobPath ? "sent" : undefined,
         notificationId,
         calendarDate,
       });
       const headers = { ...result.headers };
       if (result.setCookie) headers["set-cookie"] = result.setCookie;
+      if (result.contentType) {
+        response.writeHead(result.status, {
+          ...createSecurityHeaders(),
+          "cache-control": "no-store",
+          "content-type": result.contentType,
+          ...headers,
+        });
+        response.end(String(result.body ?? ""));
+        return;
+      }
       writeJson(response, result.status, result.body ?? {}, headers);
     } catch (error) {
       writeError(response, error);

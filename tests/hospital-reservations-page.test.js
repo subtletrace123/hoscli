@@ -11,7 +11,11 @@ test("hospital reservation page loads filtered reservations and supports cancel 
   assert.match(page, /id="filter-date"/);
   assert.match(page, /id="filter-category"/);
   assert.match(page, /id="filter-status"/);
+  assert.match(page, /id="claim-print-jobs"/);
+  assert.match(page, /id="print-job-list"/);
   assert.match(script, /api\/hospital\/reservations/);
+  assert.match(script, /api\/hospital\/print-jobs\/claim/);
+  assert.match(script, /api\/hospital\/print-jobs\//);
   assert.match(script, /method:\s*'PATCH'/);
   assert.match(script, /visitDate/);
   assert.match(script, /credentials:\s*'same-origin'/);

@@ -14,6 +14,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
     await readFile("migrations/0018_clinic_reschedule_print_jobs.sql", "utf8"),
     await readFile("migrations/0019_print_job_leases.sql", "utf8"),
     await readFile("migrations/0020_print_job_payload_read.sql", "utf8"),
+    await readFile("migrations/0021_print_job_event_type_read.sql", "utf8"),
   ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
@@ -39,6 +40,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.match(migration, /print_jobs_processing_lease_check/);
   assert.match(migration, /print_jobs_expired_lease_idx[\s\S]*WHERE status = 'processing'/i);
   assert.match(migration, /GRANT SELECT \(changed_at, previous_values, new_values\)\s+ON reservation_events TO hoscli_app/i);
+  assert.match(migration, /GRANT SELECT \(event_type\)\s+ON reservation_events TO hoscli_app/i);
   assert.match(migration, /reservation_events_hospital_read[\s\S]*FOR SELECT TO hoscli_app[\s\S]*status = 'processing'/i);
   assert.match(migration, /DROP POLICY reservation_events_clinic_isolation/i);
   assert.match(migration, /GRANT SELECT \(id, clinic_id, reservation_id, event_type, changed_by_role\)\s+ON reservation_events TO hoscli_app/i);
