@@ -1,9 +1,15 @@
 const { createServer } = require("node:http");
+const { randomUUID } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { createSecurityHeaders } = require("./create-security-headers");
 
 const MAX_JSON_BODY_BYTES = 16 * 1024;
+const defaultLogger = {
+  error(entry) {
+    process.stderr.write(`${JSON.stringify(entry)}\n`);
+  },
+};
 const STATIC_PAGES = new Map([
   ["/", { file: "index.html", contentType: "text/html; charset=utf-8" }],
   ["/clinic/login", { file: "index.html", contentType: "text/html; charset=utf-8" }],
@@ -78,12 +84,16 @@ function writeStatic(response, content, contentType) {
   response.end(content);
 }
 
-function writeError(response, error) {
-  const status = error?.status === 503
+function errorStatus(error) {
+  return error?.status === 503
     ? 503
     : Number.isInteger(error?.status) && error.status >= 400 && error.status < 500
       ? error.status
       : 500;
+}
+
+function writeError(response, error, headers = {}) {
+  const status = errorStatus(error);
   const publicError = status === 500
     ? { code: "INTERNAL_ERROR", message: "Internal server error" }
     : status === 503
@@ -95,7 +105,27 @@ function writeError(response, error) {
         code: typeof error.code === "string" ? error.code : "REQUEST_REJECTED",
         message: typeof error.message === "string" ? error.message : "Request could not be processed",
       };
-  writeJson(response, status, { error: publicError });
+  writeJson(response, status, { error: publicError }, headers);
+}
+
+function safeLogToken(value, fallback) {
+  return typeof value === "string" && /^[A-Z0-9_]{1,64}$/.test(value) ? value : fallback;
+}
+
+function logServerError(logger, request, requestId, error, status) {
+  try {
+    logger?.error?.({
+      event: "http_server_error",
+      timestamp: new Date().toISOString(),
+      requestId,
+      method: request.method,
+      status,
+      errorName: /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(error?.name ?? "") ? error.name : "Error",
+      errorCode: safeLogToken(error?.code, "UNCLASSIFIED"),
+    });
+  } catch {
+    // Logging must not prevent the request from receiving its safe error response.
+  }
 }
 
 function hasSameOrigin(request) {
@@ -115,8 +145,9 @@ function hasSameOrigin(request) {
   }
 }
 
-function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalPrintJobsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null }) {
+function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = null, clinicNotificationsHandler = null, hospitalReservationsHandler = null, hospitalPrintJobsHandler = null, hospitalReservationSlotsHandler = null, clinicReservationSlotsHandler = null, passwordChangeHandler = null, hospitalLoginHandler = null, adminLoginHandler = null, adminCalendarClosuresHandler = null, logger = defaultLogger }) {
   return createServer(async (request, response) => {
+    const requestId = randomUUID();
     let requestUrl;
     try {
       requestUrl = new URL(request.url, "http://localhost");
@@ -136,8 +167,10 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       try {
         const content = await readFile(path.join(__dirname, "..", "..", "dist", staticAsset.file), "utf8");
         writeStatic(response, content, staticAsset.contentType);
-      } catch {
-        writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", "Page is unavailable"));
+      } catch (error) {
+        const unavailable = createHttpError(503, "SERVICE_UNAVAILABLE", "Page is unavailable");
+        logServerError(logger, request, requestId, error, 503);
+        writeError(response, unavailable, { "x-request-id": requestId });
       }
       return;
     }
@@ -256,7 +289,9 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
     }
     const { handler } = route;
     if (typeof handler !== "function") {
-      writeError(response, createHttpError(503, "SERVICE_UNAVAILABLE", route.unavailableMessage));
+      const unavailable = createHttpError(503, "SERVICE_UNAVAILABLE", route.unavailableMessage);
+      logServerError(logger, request, requestId, unavailable, 503);
+      writeError(response, unavailable, { "x-request-id": requestId });
       return;
     }
 
@@ -293,7 +328,13 @@ function createAppHttpServer({ clinicLoginHandler, clinicReservationsHandler = n
       }
       writeJson(response, result.status, result.body ?? {}, headers);
     } catch (error) {
-      writeError(response, error);
+      const status = errorStatus(error);
+      if (status >= 500) {
+        logServerError(logger, request, requestId, error, status);
+        writeError(response, error, { "x-request-id": requestId });
+      } else {
+        writeError(response, error);
+      }
     }
   });
 }

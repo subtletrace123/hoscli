@@ -411,7 +411,9 @@ test("HTTP server routes clinic notification list and acknowledgement requests",
 });
 
 test("HTTP server returns 503 when clinic reservation database access is unavailable", async (t) => {
+  const logs = [];
   const baseUrl = await startServer(t, {
+    logger: { error(entry) { logs.push(entry); } },
     clinicLoginHandler: null,
     clinicReservationsHandler: null,
   });
@@ -424,6 +426,8 @@ test("HTTP server returns 503 when clinic reservation database access is unavail
   assert.deepEqual(await response.json(), {
     error: { code: "SERVICE_UNAVAILABLE", message: "Reservations are unavailable" },
   });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 503);
 });
 
 test("HTTP server rejects cross-origin clinic reservation writes", async (t) => {
@@ -503,7 +507,9 @@ test("HTTP server rejects unsupported methods, content types, and malformed JSON
 });
 
 test("HTTP server hides unexpected authentication and database errors", async (t) => {
+  const logs = [];
   const baseUrl = await startServer(t, {
+    logger: { error(entry) { logs.push(entry); } },
     clinicLoginHandler: async () => { throw new Error("connection string leaked"); },
   });
 
@@ -517,10 +523,22 @@ test("HTTP server hides unexpected authentication and database errors", async (t
   assert.deepEqual(await response.json(), {
     error: { code: "INTERNAL_ERROR", message: "Internal server error" },
   });
+  assert.match(response.headers.get("x-request-id"), /^[0-9a-f-]{36}$/i);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].event, "http_server_error");
+  assert.equal(logs[0].requestId, response.headers.get("x-request-id"));
+  assert.equal(logs[0].method, "POST");
+  assert.equal(logs[0].status, 500);
+  assert.equal(logs[0].errorName, "Error");
+  assert.equal(logs[0].errorCode, "UNCLASSIFIED");
+  assert.ok(!Number.isNaN(Date.parse(logs[0].timestamp)));
+  assert.doesNotMatch(JSON.stringify(logs), /connection string leaked|secret/);
 });
 
 test("HTTP server preserves safe authentication status and rate-limit responses", async (t) => {
+  const logs = [];
   const baseUrl = await startServer(t, {
+    logger: { error(entry) { logs.push(entry); } },
     clinicLoginHandler: async ({ body }) => {
       const error = new Error(body.loginId === "blocked" ? "Login temporarily restricted" : "Authentication failed");
       error.status = body.loginId === "blocked" ? 429 : 401;
@@ -541,6 +559,23 @@ test("HTTP server preserves safe authentication status and rate-limit responses"
     assert.equal(response.status, expectedStatus);
     assert.equal((await response.json()).error.code, expectedCode);
   }
+  assert.deepEqual(logs, []);
+});
+
+test("HTTP server still returns a safe response when the error logger fails", async (t) => {
+  const baseUrl = await startServer(t, {
+    logger: { error() { throw new Error("log sink unavailable"); } },
+    clinicLoginHandler: async () => { throw new Error("database unavailable"); },
+  });
+
+  const response = await fetch(`${baseUrl}/api/clinic/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ loginId: "clinic-a", password: "secret" }),
+  });
+
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).error.code, "INTERNAL_ERROR");
 });
 
 test("LoginRestrictedError is returned as HTTP 429 without its retry timestamp", async (t) => {
@@ -587,7 +622,11 @@ test("HTTP server returns 404 for unknown paths", async (t) => {
 });
 
 test("HTTP server reports the login route unavailable until database configuration exists", async (t) => {
-  const baseUrl = await startServer(t, { clinicLoginHandler: null });
+  const logs = [];
+  const baseUrl = await startServer(t, {
+    logger: { error(entry) { logs.push(entry); } },
+    clinicLoginHandler: null,
+  });
 
   const response = await fetch(`${baseUrl}/api/clinic/login`, {
     method: "POST",
@@ -599,6 +638,8 @@ test("HTTP server reports the login route unavailable until database configurati
   assert.deepEqual(await response.json(), {
     error: { code: "SERVICE_UNAVAILABLE", message: "Login is unavailable" },
   });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 503);
 });
 
 test("HTTP server rejects cross-origin clinic login requests", async (t) => {
