@@ -51,6 +51,7 @@ param postgresVersion string = '16'
 var virtualNetworkName = 'hoscli-dev-vnet'
 var privateDnsZoneName = 'hoscli-dev.private.postgres.database.azure.com'
 var appServicePlanName = 'hoscli-dev-plan'
+var logAnalyticsWorkspaceName = 'hoscli-dev-${uniqueString(resourceGroup().id)}'
 
 resource virtualNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   name: virtualNetworkName
@@ -219,6 +220,38 @@ resource appDatabase 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-0
   }
 }
 
+resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: logAnalyticsWorkspaceName
+  location: location
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+    features: {
+      enableLogAccessUsingOnlyResourcePermissions: true
+    }
+  }
+  tags: {
+    environment: 'development'
+    dataClass: 'synthetic-only'
+  }
+}
+
+resource applicationInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: '${webAppName}-insights'
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalyticsWorkspace.id
+  }
+  tags: {
+    environment: 'development'
+    dataClass: 'synthetic-only'
+  }
+}
+
 resource appServicePlan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: appServicePlanName
   location: location
@@ -298,6 +331,7 @@ resource webAppSettings 'Microsoft.Web/sites/config@2024-11-01' = {
     NODE_ENV: 'development'
     DATABASE_URL: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=postgres-app-database-url)'
     ADMIN_TOTP_ENCRYPTION_KEY: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=admin-totp-encryption-key)'
+    APPLICATIONINSIGHTS_CONNECTION_STRING: applicationInsights.properties.ConnectionString
   }
   dependsOn: [
     appKeyVaultSecretsUser

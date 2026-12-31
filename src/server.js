@@ -1,3 +1,5 @@
+require("./telemetry").initializeTelemetry();
+
 const { createAppHttpServer } = require("./web/create-app-http-server");
 const { createClinicLoginRuntime } = require("./web/create-clinic-login-runtime");
 
