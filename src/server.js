@@ -1,4 +1,4 @@
-require("./telemetry").initializeTelemetry();
+const telemetry = require("./telemetry").initializeTelemetry();
 
 const { createAppHttpServer } = require("./web/create-app-http-server");
 const { createClinicLoginRuntime } = require("./web/create-clinic-login-runtime");
@@ -23,7 +23,9 @@ server.listen(port, "0.0.0.0");
 
 function shutdown() {
   server.close(() => {
-    runtime.close().finally(() => process.exit(0));
+    runtime.close().finally(() => {
+      Promise.resolve(telemetry?.shutdown()).catch(() => {}).finally(() => process.exit(0));
+    });
   });
 }
 
