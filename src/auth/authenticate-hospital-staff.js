@@ -7,6 +7,7 @@ const { ensureLoginNotRestricted } = require("./ensure-login-not-restricted");
 const { rejectLogin } = require("./reject-login");
 const { rejectInvalidPassword } = require("./reject-invalid-password");
 const { resetStoredLoginFailure } = require("./reset-stored-login-failure");
+const { recordLoginEvent } = require("./record-login-event");
 const { createSecureSessionId } = require("./create-secure-session-id");
 const { createPasswordHasher } = require("./create-password-hasher");
 
@@ -74,6 +75,14 @@ async function authenticateHospitalStaff(credentials, dependencies) {
       accountId: account.id,
       state: failureState,
       loginFailureStateRepository,
+    });
+  }
+  if (auditEventRepository) {
+    await recordLoginEvent({
+      account,
+      createdAt: session.authenticatedAt,
+      eventType: "login_succeeded",
+      auditEventRepository,
     });
   }
   return session;
