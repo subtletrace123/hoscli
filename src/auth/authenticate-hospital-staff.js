@@ -15,6 +15,7 @@ async function authenticateHospitalStaff(credentials, dependencies) {
   const {
     accountRepository,
     passwordVerifier = createPasswordHasher(),
+    secondFactorVerifier,
     sessionRepository,
     auditEventRepository,
     loginFailureStateRepository,
@@ -40,8 +41,11 @@ async function authenticateHospitalStaff(credentials, dependencies) {
     credentials.password,
     account.passwordHash,
   );
+  const secondFactorIsValid = passwordIsValid &&
+    typeof secondFactorVerifier?.verify === "function" &&
+    await secondFactorVerifier.verify(credentials.secondFactor, account);
 
-  if (!passwordIsValid) {
+  if (!secondFactorIsValid) {
     if (loginFailureStateRepository) {
       return rejectInvalidPassword(
         {

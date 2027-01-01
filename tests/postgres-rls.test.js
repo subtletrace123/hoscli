@@ -105,3 +105,14 @@ test("admin TOTP credentials enforce account-scoped RLS and store replay counter
   assert.match(migration, /CREATE POLICY admin_totp_credentials_account_scope[\s\S]*FOR SELECT TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
   assert.match(migration, /CREATE POLICY admin_totp_credentials_counter_update[\s\S]*FOR UPDATE TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
 });
+
+test("hospital TOTP credentials enforce account-scoped RLS and store replay counters", async () => {
+  const migration = await readFile("migrations/0022_hospital_totp_credentials.sql", "utf8");
+  assert.match(migration, /CREATE TABLE hospital_totp_credentials[\s\S]*account_id uuid PRIMARY KEY REFERENCES accounts \(id\) ON DELETE CASCADE/i);
+  assert.match(migration, /secret_ciphertext text NOT NULL/i);
+  assert.match(migration, /last_accepted_counter bigint NOT NULL DEFAULT -1/i);
+  assert.match(migration, /ALTER TABLE hospital_totp_credentials ENABLE ROW LEVEL SECURITY/i);
+  assert.doesNotMatch(migration, /ALTER TABLE hospital_totp_credentials FORCE ROW LEVEL SECURITY/i);
+  assert.match(migration, /CREATE POLICY hospital_totp_credentials_account_scope[\s\S]*FOR SELECT TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
+  assert.match(migration, /CREATE POLICY hospital_totp_credentials_counter_update[\s\S]*FOR UPDATE TO hoscli_app[\s\S]*account_id = NULLIF\(current_setting\('app\.account_id', true\), ''\)::uuid/i);
+});

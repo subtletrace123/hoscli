@@ -24,6 +24,7 @@
         <form id="hospital-login-form">
           <div class="field"><label for="hospital-login-id">ログインID</label><input id="hospital-login-id" name="loginId" type="text" autocomplete="username" required></div>
           <div class="field"><label for="hospital-password">パスワード</label><input id="hospital-password" name="password" type="password" autocomplete="current-password" required></div>
+          <div class="field"><label for="hospital-second-factor">認証アプリの6桁コード</label><input id="hospital-second-factor" name="secondFactor" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div>
           <p id="hospital-login-message" class="form-message" role="status" aria-live="polite"></p>
           <button class="submit-button" type="submit">病院事務としてログイン</button>
         </form>

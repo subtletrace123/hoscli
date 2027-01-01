@@ -12,6 +12,8 @@ App Serviceのヘルスチェック先は`/healthz`で、プロセスの生存�
 
 App Serviceのシステム割り当てマネージドIDには、Key Vaultの`Key Vault Secrets User`ロールだけを割り当てます。`DATABASE_URL`は`postgres-app-database-url`シークレットへのKey Vault参照で渡します。開発者はアプリ用DBロールを作成し、その接続URLをKey Vaultへ登録してください。PostgreSQLはプライベートネットワーク内なので、ロール作成・接続確認はVNet経由で実行する必要があります。シークレットが未登録または参照未解決なら、ログインルートは503になります。
 
+病院事務ログインには`hospital-totp-encryption-key`シークレットが必要です。32バイトのランダムキーを登録し、App Serviceの`HOSPITAL_TOTP_ENCRYPTION_KEY`参照が解決されるまで病院事務ログインは拒否されます。登録手順は[病院事務TOTP初期設定](../../docs/hospital-totp-setup.md)を参照してください。
+
 Key Vaultのファイアウォールは開発者IPとApp Service統合サブネットからのアクセスだけを許可します。Key Vault参照の読み取りには、App ServiceのVNet統合とサブネット上の`Microsoft.KeyVault`サービスエンドポイントを使います。Bicepのデプロイには、システム割り当てIDへのRBACロール割り当てを作成できる権限も必要です。[App ServiceのKey Vault参照](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references)と[Key Vaultネットワーク規則](https://learn.microsoft.com/en-us/azure/key-vault/general/overview-vnet-service-endpoints)を参照してください。
 
 DBマイグレーションはアプリ用DBユーザーと権限を分けて実行します。`npm run db:migrate`は`DATABASE_MIGRATION_URL`が設定されている場合にそちらを優先し、未設定ならローカル開発用に`DATABASE_URL`へフォールバックします。昇格権限のURLはApp Serviceの設定や`DATABASE_URL`には登録せず、VNet内の一時的なマイグレーション実行環境だけに渡してください。
