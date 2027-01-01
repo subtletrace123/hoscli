@@ -1,6 +1,6 @@
 # PostgreSQLスキーマ ER図
 
-この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0012_reservation_slot_capacity.sql`](../migrations/0012_reservation_slot_capacity.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
+この図は [`migrations/0001_initial_schema.sql`](../migrations/0001_initial_schema.sql) から [`migrations/0022_hospital_totp_credentials.sql`](../migrations/0022_hospital_totp_credentials.sql) までのPostgreSQLスキーマを表す。Azure移行を前提としたPostgreSQL案であり、旧Supabase構成図とは別の設計資料。
 
 ```mermaid
 erDiagram
@@ -118,12 +118,20 @@ erDiagram
         timestamptz created_at
     }
 
+    HOSPITAL_TOTP_CREDENTIALS {
+        uuid account_id PK_FK
+        text secret_ciphertext
+        bigint last_accepted_counter
+        timestamptz created_at
+    }
+
     CLINICS ||--o{ ACCOUNTS : "owns clinic accounts"
     CLINICS ||--o{ RESERVATIONS : "owns reservations"
     CLINICS ||--o{ CLINIC_NOTIFICATIONS : "receives notifications"
     CLINICS ||--o| CLINIC_RESERVATION_COUNTERS : "numbers reservations"
     ACCOUNTS ||--o{ SESSIONS : "has sessions"
     ACCOUNTS ||--o| ADMIN_TOTP_CREDENTIALS : "has admin TOTP credential"
+    ACCOUNTS ||--o| HOSPITAL_TOTP_CREDENTIALS : "has hospital staff TOTP credential"
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "has history"
     RESERVATIONS ||--o{ CLINIC_NOTIFICATIONS : "notifies about"
@@ -141,6 +149,7 @@ erDiagram
 - 予約履歴の変更前後JSONに患者情報が入る可能性がある。予約本体と同等のアクセス制御・保存期間・バックアップ保護を適用する。
 - `calendar_exceptions` は患者情報を含まない病院休診日一覧。RLS付きで読み取りを許可し、登録・解除は管理者ロールのトランザクションに限定する。
 - `admin_totp_credentials` は管理者アカウントごとに0件または1件のTOTP認証情報を持つ。秘密鍵は暗号化して保存し、復号鍵はAzure Key Vaultで管理する。アプリDBロールに登録・削除権限は与えず、アカウントIDで行を分離する。
+- `hospital_totp_credentials` は病院事務アカウントごとに0件または1件のTOTP認証情報を持つ。秘密鍵は暗号化して保存し、復号鍵は管理者用と分けてAzure Key Vaultの`hospital-totp-encryption-key`で管理する。アプリDBロールに登録・削除権限は与えず、アカウントIDで行を分離する。
 - `last_accepted_counter` は受理済みTOTPコードの時間カウンター。条件付きUPDATEで同じコードの再利用を防ぐ。
 - `reservation_slots` は日付・時刻・紹介区分ごとの定員と予約数を管理する。医院をまたぐ共通枠で、予約時の条件付きUPDATEにより定員超過を防ぐ。病院事務だけが定員を設定し、医院は残数のある枠だけを参照する。
 - `print_jobs` は医院起因の日時変更イベントを永続キューに登録する。印刷端末との連携・再試行処理は別途実装する。
