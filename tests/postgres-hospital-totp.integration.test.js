@@ -43,9 +43,21 @@ test("PostgreSQL hospital TOTP credentials are isolated by account RLS", {
       encryptedSecret: "v1$synthetic-account-a",
       lastAcceptedCounter: "-1",
     });
-    assert.equal(await repository.findByAccountId(accountB), null);
     assert.equal(await repository.acceptCounter(accountA, 1), true);
-    assert.equal(await repository.acceptCounter(accountB, 1), false);
+
+    await roleClient.query("BEGIN");
+    await roleClient.query("SELECT set_config('app.account_id', $1, true)", [accountA]);
+    const otherCredential = await roleClient.query(
+      "SELECT account_id FROM hospital_totp_credentials WHERE account_id = $1",
+      [accountB],
+    );
+    assert.deepEqual(otherCredential.rows, []);
+    const otherCounterUpdate = await roleClient.query(
+      "UPDATE hospital_totp_credentials SET last_accepted_counter = 1 WHERE account_id = $1 RETURNING account_id",
+      [accountB],
+    );
+    assert.deepEqual(otherCounterUpdate.rows, []);
+    await roleClient.query("COMMIT");
   } finally {
     if (roleClient) {
       await roleClient.query("RESET ROLE").catch(() => {});
