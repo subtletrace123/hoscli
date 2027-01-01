@@ -80,6 +80,28 @@ test("HTTP server reports ready only after the database readiness check succeeds
   assert.equal(checks, 1);
 });
 
+test("HTTP server shares and briefly caches database readiness checks", async (t) => {
+  let checks = 0;
+  const baseUrl = await startServer(t, {
+    readinessCheck: async () => {
+      checks += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return true;
+    },
+    clinicLoginHandler: null,
+  });
+
+  const responses = await Promise.all([
+    fetch(`${baseUrl}/readyz`),
+    fetch(`${baseUrl}/readyz`),
+  ]);
+  const cachedResponse = await fetch(`${baseUrl}/readyz`);
+
+  assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+  assert.equal(cachedResponse.status, 200);
+  assert.equal(checks, 1);
+});
+
 test("HTTP server hides database readiness errors", async (t) => {
   const baseUrl = await startServer(t, {
     readinessCheck: async () => { throw new Error("database password leaked"); },

@@ -77,4 +77,5 @@ test("Azure development guide documents log search, retention, and data minimiza
   assert.match(readme, /Log Analytics/);
   assert.match(readme, /\/readyz/);
   assert.match(readme, /\/healthz/);
+  assert.match(readme, /1秒/);
 });

@@ -4,7 +4,7 @@
 
 管理者の二要素認証初期設定は[管理者TOTP初期設定](../../docs/admin-totp-setup.md)を参照してください。
 
-App Serviceのヘルスチェック先は`/healthz`で、プロセスの生存を確認します。DBの準備状態は`GET /readyz`で別に確認でき、DB未設定・接続失敗時は詳細を含めず503を返します。DB障害でApp Serviceがインスタンスを再起動し続けないよう、livenessとreadinessを分けています。アプリは`npm start`で起動します。
+App Serviceのヘルスチェック先は`/healthz`で、プロセスの生存を確認します。DBの準備状態は`GET /readyz`で別に確認でき、DB未設定・接続失敗時は詳細を含めず503を返します。readiness確認は1秒間キャッシュし、同時要求は1回のDB確認を共有します。DB障害でApp Serviceがインスタンスを再起動し続けないよう、livenessとreadinessを分けています。アプリは`npm start`で起動します。
 
 医院ログインは`POST /api/clinic/login`です。`DATABASE_URL`がない場合は503を返します。ログイン失敗状態と監査イベントの保存にはマイグレーション`0002_auth_state.sql`が必要です。DB管理者ではなく最小権限のアプリ用DBユーザーを使ってください。このエンドポイントと開発用設定だけでは実患者情報を扱う実証の開始条件を満たしません。
 
