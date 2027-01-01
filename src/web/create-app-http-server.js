@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { createSecurityHeaders } = require("./create-security-headers");
+const { createCachedReadinessCheck } = require("./create-cached-readiness-check");
 
 const MAX_JSON_BODY_BYTES = 16 * 1024;
 const defaultLogger = {
@@ -186,6 +187,8 @@ function createAppHttpServer({
   readinessCheck = async () => false,
   logger = defaultLogger,
 }) {
+  const checkReadiness = createCachedReadinessCheck(readinessCheck);
+
   return createServer(async (request, response) => {
     const requestId = randomUUID();
     let requestUrl;
@@ -232,7 +235,7 @@ function createAppHttpServer({
         return;
       }
       try {
-        if (await readinessCheck() === true) {
+        if (await checkReadiness()) {
           writeJson(response, 200, { status: "ready" });
           return;
         }
