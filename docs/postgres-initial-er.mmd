@@ -4,6 +4,8 @@ erDiagram
     CLINICS ||--o{ CLINIC_NOTIFICATIONS : "receives"
     CLINICS ||--o| CLINIC_RESERVATION_COUNTERS : "numbers"
     ACCOUNTS ||--o{ SESSIONS : "has"
+    ACCOUNTS ||--o| ADMIN_TOTP_CREDENTIALS : "has admin TOTP credential"
+    ACCOUNTS ||--o| HOSPITAL_TOTP_CREDENTIALS : "has hospital staff TOTP credential"
     ACCOUNTS o|--o{ RESERVATIONS : "created by"
     RESERVATIONS ||--o{ RESERVATION_EVENTS : "history"
     RESERVATIONS ||--o{ CLINIC_NOTIFICATIONS : "notifies about"
@@ -39,6 +41,20 @@ erDiagram
         timestamptz authenticated_at
         timestamptz expires_at
         timestamptz revoked_at
+    }
+
+    ADMIN_TOTP_CREDENTIALS {
+        uuid account_id PK_FK
+        text secret_ciphertext
+        bigint last_accepted_counter
+        timestamptz created_at
+    }
+
+    HOSPITAL_TOTP_CREDENTIALS {
+        uuid account_id PK_FK
+        text secret_ciphertext
+        bigint last_accepted_counter
+        timestamptz created_at
     }
 
     RESERVATIONS {
