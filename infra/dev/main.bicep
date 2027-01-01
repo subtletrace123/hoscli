@@ -331,6 +331,7 @@ resource webAppSettings 'Microsoft.Web/sites/config@2024-11-01' = {
     NODE_ENV: 'development'
     DATABASE_URL: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=postgres-app-database-url)'
     ADMIN_TOTP_ENCRYPTION_KEY: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=admin-totp-encryption-key)'
+    HOSPITAL_TOTP_ENCRYPTION_KEY: '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=hospital-totp-encryption-key)'
     APPLICATIONINSIGHTS_CONNECTION_STRING: applicationInsights.properties.ConnectionString
   }
   dependsOn: [

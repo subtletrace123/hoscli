@@ -129,6 +129,7 @@ test("有効な病院事務アカウントでログインすると4時間有効�
     {
       loginId: "hospital-office-a",
       password: "correct-password",
+      secondFactor: "123456",
     },
     {
       accountRepository: {
@@ -142,6 +143,13 @@ test("有効な病院事務アカウントでログインすると4時間有効�
         async verify(password, passwordHash) {
           assert.equal(password, "correct-password");
           assert.equal(passwordHash, account.passwordHash);
+          return true;
+        },
+      },
+      secondFactorVerifier: {
+        async verify(code, receivedAccount) {
+          assert.equal(code, "123456");
+          assert.equal(receivedAccount, account);
           return true;
         },
       },

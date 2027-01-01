@@ -6,6 +6,7 @@ const { createSqlPrintJobRepository } = require("../data/create-sql-print-job-re
 const { createSqlReservationSlotRepository } = require("../data/create-sql-reservation-slot-repository");
 const { createSqlCalendarRepository } = require("../data/create-sql-calendar-repository");
 const { createSqlAdminTotpCredentialRepository } = require("../data/create-sql-admin-totp-credential-repository");
+const { createSqlHospitalTotpCredentialRepository } = require("../data/create-sql-hospital-totp-credential-repository");
 const { createSqlSessionRepository } = require("../data/create-sql-session-repository");
 const {
   createSqlAuditEventRepository,
@@ -25,6 +26,7 @@ const { createPasswordChangeHandler } = require("./create-password-change-handle
 const { createSecureSessionId } = require("../auth/create-secure-session-id");
 const { createCalendarClosureHandler } = require("./create-calendar-closure-handler");
 const { createAdminTotpVerifier } = require("../auth/create-admin-totp-verifier");
+const { createTotpVerifier } = require("../auth/create-totp-verifier");
 
 const LOGIN_FAILURE_OBSERVATION_PERIOD_MS = 24 * 60 * 60 * 1000;
 
@@ -70,10 +72,23 @@ function createClinicLoginRuntime(options = {}) {
     && !configuredTotpEncryptionKey.trimStart().startsWith("@Microsoft.KeyVault(")
     ? configuredTotpEncryptionKey
     : null;
+  const configuredHospitalTotpEncryptionKey = options.hospitalTotpEncryptionKey ?? environment.HOSPITAL_TOTP_ENCRYPTION_KEY;
+  const hospitalTotpEncryptionKey = typeof configuredHospitalTotpEncryptionKey === "string"
+    && configuredHospitalTotpEncryptionKey.trim() !== ""
+    && !configuredHospitalTotpEncryptionKey.trimStart().startsWith("@Microsoft.KeyVault(")
+    ? configuredHospitalTotpEncryptionKey
+    : null;
   const secondFactorVerifier = options.secondFactorVerifier ?? (totpEncryptionKey
     ? createAdminTotpVerifier({
       credentialRepository: createSqlAdminTotpCredentialRepository(pool),
       encryptionKey: totpEncryptionKey,
+      clock,
+    })
+    : undefined);
+  const hospitalSecondFactorVerifier = options.hospitalSecondFactorVerifier ?? (hospitalTotpEncryptionKey
+    ? createTotpVerifier({
+      credentialRepository: createSqlHospitalTotpCredentialRepository(pool),
+      encryptionKey: hospitalTotpEncryptionKey,
       clock,
     })
     : undefined);
@@ -92,6 +107,7 @@ function createClinicLoginRuntime(options = {}) {
     loginFailureStateRepository,
     auditEventRepository,
     passwordVerifier,
+    secondFactorVerifier: hospitalSecondFactorVerifier,
     loginFailureObservationPeriodMs: LOGIN_FAILURE_OBSERVATION_PERIOD_MS,
     clock,
   });

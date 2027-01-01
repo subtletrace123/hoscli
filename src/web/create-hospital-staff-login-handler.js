@@ -8,13 +8,19 @@ function requireCredentials(credentials) {
   const passwordLength = typeof credentials?.password === "string"
     ? Array.from(credentials.password).length
     : 0;
-  if (!validLoginId || passwordLength === 0 || passwordLength > 1024) {
+  const validSecondFactor = typeof credentials?.secondFactor === "string"
+    && /^\d{6}$/.test(credentials.secondFactor);
+  if (!validLoginId || passwordLength === 0 || passwordLength > 1024 || !validSecondFactor) {
     const error = new Error("Login credentials are invalid");
     error.status = 400;
     error.code = "INVALID_CREDENTIALS_INPUT";
     throw error;
   }
-  return { loginId: credentials.loginId.trim(), password: credentials.password };
+  return {
+    loginId: credentials.loginId.trim(),
+    password: credentials.password,
+    secondFactor: credentials.secondFactor,
+  };
 }
 
 function createHospitalStaffLoginHandler(options) {

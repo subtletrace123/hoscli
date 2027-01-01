@@ -15,6 +15,7 @@ test("runtime database role receives only the CRUD privileges required by reposi
     await readFile("migrations/0019_print_job_leases.sql", "utf8"),
     await readFile("migrations/0020_print_job_payload_read.sql", "utf8"),
     await readFile("migrations/0021_print_job_event_type_read.sql", "utf8"),
+    await readFile("migrations/0022_hospital_totp_credentials.sql", "utf8"),
   ].join("\n");
 
   assert.match(migration, /REVOKE CREATE ON SCHEMA public FROM PUBLIC/i);
@@ -58,6 +59,8 @@ test("runtime database role receives only the CRUD privileges required by reposi
   assert.doesNotMatch(migration, /GRANT\s+UPDATE[^;]*ON calendar_exceptions/i);
   assert.match(migration, /GRANT SELECT \(account_id, secret_ciphertext, last_accepted_counter\),\s+UPDATE \(last_accepted_counter\) ON admin_totp_credentials TO hoscli_app/i);
   assert.doesNotMatch(migration, /GRANT\s+(?:INSERT|DELETE|TRUNCATE)[^;]*ON admin_totp_credentials/i);
+  assert.match(migration, /GRANT SELECT \(account_id, secret_ciphertext, last_accepted_counter\),\s+UPDATE \(last_accepted_counter\) ON hospital_totp_credentials TO hoscli_app/i);
+  assert.doesNotMatch(migration, /GRANT\s+(?:INSERT|DELETE|TRUNCATE)[^;]*ON hospital_totp_credentials/i);
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+CREATE/i);
   assert.doesNotMatch(migration, /GRANT\s+(?:SELECT|UPDATE|DELETE|ALL\s+PRIVILEGES)\s+ON reservation_events/i);
   assert.doesNotMatch(migration, /GRANT\s+ALL\s+PRIVILEGES|GRANT\s+DELETE|GRANT\s+TRUNCATE|GRANT\s+CREATE/i);
